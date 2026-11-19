@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 
 import HostSetupLayout from '@/components/provider/hotel/host-setup-layout';
+import { saveHotelDraft } from '@/lib/hotel-draft';
 import type { PropertyCategory } from '@/lib/hotel-setup';
 
 const base = '/provider/verification-main/hotel-verification';
@@ -504,6 +505,19 @@ export default function RoomPricingForm({ category }: { category: PropertyCatego
       backHref={`${base}/facilities?category=${category}`}
       nextHref={`${base}/upload-image?category=${category}`}
       nextDisabled={!isValid}
+      onNext={() =>
+        saveHotelDraft({
+          rooms: rooms.map((room) => ({
+            roomType: room.roomType,
+            name: room.name.trim(),
+            beds: room.beds,
+            sizeSqm: Number(room.size) || undefined,
+            bathrooms: Number(room.bathrooms) || 1,
+            quantity: Number(room.quantity) || 1,
+            rates: room.rates.map((r) => ({ adults: r.adults, prices: r.prices })),
+          })),
+        })
+      }
       helpText="Need assistance configuring inventory and meal options? Contact"
       helpLinkText="EVOLANKA Host Partner Support"
     >

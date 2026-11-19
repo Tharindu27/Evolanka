@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 
 import HostSetupLayout from '@/components/provider/hotel/host-setup-layout';
+import { saveHotelDraft, setStagedHotelPhotos } from '@/lib/hotel-draft';
 import { propertyCategoryHeading, type PropertyCategory } from '@/lib/hotel-setup';
 
 const base = '/provider/verification-main/hotel-verification';
@@ -14,7 +15,7 @@ const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 const photoTags = ['Exterior', 'Lobby', 'Pool Area', 'Room', 'Restaurant', 'Garden', 'Other'];
 
-type Photo = { id: number; label: string; size: number; url: string; tag: string };
+type Photo = { id: number; file: File; label: string; size: number; url: string; tag: string };
 
 let idCounter = 1;
 
@@ -51,6 +52,7 @@ export default function UploadImageForm({ category }: { category: PropertyCatego
       }
       accepted.push({
         id: idCounter++,
+        file,
         label: file.name.replace(/\.[^.]+$/, ''),
         size: file.size,
         url: URL.createObjectURL(file),
@@ -95,6 +97,12 @@ export default function UploadImageForm({ category }: { category: PropertyCatego
       backHref={`${base}/room-pricing?category=${category}`}
       nextHref={`${base}/account-details?category=${category}`}
       nextDisabled={photos.length < MIN_PHOTOS}
+      onNext={() => {
+        setStagedHotelPhotos(
+          photos.map(({ id, file, label, size, tag }) => ({ id, file, label, size, tag })),
+        );
+        saveHotelDraft({ photoTags: photos.map((p) => p.tag) });
+      }}
       helpText="Need assistance? Consult the"
       helpLinkText="EVOLANKA Photo Guidelines"
     >

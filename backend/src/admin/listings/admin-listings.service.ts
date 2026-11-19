@@ -18,6 +18,7 @@ const DECISION_MAIL = { approve: 'approved', reject: 'rejected', suspend: 'suspe
 const LISTINGS_PAGE: Record<ReviewableCategory, string> = {
   TOUR_GUIDE: '/provider/profile/listings/tour-guide-listings',
   RENTAL: '/provider/profile/listings/rental-listings',
+  HOTEL: '/provider/profile/listings/hotel-listings',
 };
 
 // Admin review of provider listings. Tour guides and rentals are reviewable today; hotels and taxis join by adding a source.

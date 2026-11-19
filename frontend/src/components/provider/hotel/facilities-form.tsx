@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 
 import HostSetupLayout from '@/components/provider/hotel/host-setup-layout';
+import { saveHotelDraft } from '@/lib/hotel-draft';
 import { propertyCategoryHeading, type PropertyCategory } from '@/lib/hotel-setup';
 
 const base = '/provider/verification-main/hotel-verification';
@@ -231,6 +232,14 @@ export default function FacilitiesForm({ category }: { category: PropertyCategor
       backHref={`${base}/location?category=${category}`}
       nextHref={`${base}/room-pricing?category=${category}`}
       nextDisabled={!isValid}
+      onNext={() =>
+        saveHotelDraft({
+          checkInTime: checkIn,
+          checkOutTime: checkOut,
+          refundPolicyId: refundPolicy ?? 'refund-2-days',
+          availableAmenities: selections,
+        })
+      }
       helpText="Need assistance configuring property facilities?"
     >
       <div className="mb-5 flex justify-center">

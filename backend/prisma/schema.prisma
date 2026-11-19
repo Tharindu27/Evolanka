@@ -33,6 +33,8 @@ model Tourist {
   guideReviews   GuideReview[]
   rentalBookings RentalBooking[]
   rentalReviews  RentalReview[]
+  hotelBookings  HotelBooking[]
+  hotelReviews   HotelReview[]
 
   // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
   accountStatus       AccountStatus @default(ACTIVE)
@@ -64,6 +66,7 @@ model Provider {
   locations      Location[]
   tourGuides     TourGuide[]
   rentalServices RentalService[]
+  hotels         Hotel[]
 
   // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
   accountStatus       AccountStatus @default(ACTIVE)
@@ -684,4 +687,259 @@ model ModerationNotice {
 
   @@index([touristId])
   @@index([providerId])
+}
+
+enum HotelStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+enum HotelRoomStatus {
+  AVAILABLE
+  OCCUPIED
+  CLEANING
+  MAINTENANCE
+}
+
+enum HotelFacilityStatus {
+  ACTIVE
+  MAINTENANCE
+}
+
+enum HotelPackageStatus {
+  ACTIVE
+  SEASONAL
+  DRAFT
+}
+
+enum HotelBookingStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  DECLINED
+  CANCELLED
+}
+
+enum HotelPaymentStatus {
+  PAID
+  PARTIAL
+  PAY_AT_PROPERTY
+}
+
+model Hotel {
+  hotelId         Int         @id @default(autoincrement())
+  providerId      Int
+  reference       String      @unique
+  status          HotelStatus @default(PENDING)
+  rejectionReason String?
+  reviewedAt      DateTime?
+
+  // Property basics
+  category     String // hotel | home | apartment | unique-stay
+  propertyType String? // e.g. Luxury Resort, Boutique Hotel, Villa
+  name         String
+  isChain      Boolean  @default(false)
+  starRating   Int?
+  description  String?
+  highlights   String[]
+
+  // Location
+  province     String
+  district     String
+  city         String
+  addressLine1 String
+  addressLine2 String?
+  postalCode   String?
+  latitude     Float?
+  longitude    Float?
+
+  // Schedule, policies & amenities
+  checkInTime        String @default("14:00")
+  checkOutTime       String @default("12:00")
+  refundPolicyId     String @default("refund-2-days")
+  availableAmenities Json   @default("{}")
+
+  // Host / Owner account details
+  ownerFirstName   String
+  ownerLastName    String
+  ownerNationality String?
+  ownerPhone       String
+  ownerEmail       String?
+  ownerLanguage    String?
+  ownerAddress1    String?
+  ownerAddress2    String?
+  ownerProvince    String?
+  ownerCity        String?
+  ownerPostalCode  String?
+  ownerCountry     String?
+
+  // Bank / payout details (only shown to owner masked and admins)
+  bankTransfer  Boolean @default(false)
+  accountHolder String?
+  bankName      String?
+  branchName    String?
+  accountNumber String?
+  swiftCode     String?
+
+  agreementsAcceptedAt DateTime
+  submittedAt          DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  provider   Provider        @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+  photos     HotelPhoto[]
+  rooms      HotelRoom[]
+  facilities HotelFacility[]
+  packages   HotelPackage[]
+  bookings   HotelBooking[]
+  reviews    HotelReview[]
+
+  @@index([providerId])
+  @@index([status])
+  @@index([district])
+}
+
+model HotelPhoto {
+  photoId      Int      @id @default(autoincrement())
+  hotelId      Int
+  url          String
+  publicId     String?
+  tag          String?
+  originalName String?
+  mimeType     String?
+  size         Int?
+  isCover      Boolean  @default(false)
+  position     Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  hotel Hotel @relation(fields: [hotelId], references: [hotelId], onDelete: Cascade)
+
+  @@index([hotelId])
+}
+
+model HotelRoom {
+  roomId    Int             @id @default(autoincrement())
+  hotelId   Int
+  roomType  String
+  name      String
+  beds      Json            @default("[]")
+  sizeSqm   Int?
+  bathrooms Int             @default(1)
+  quantity  Int             @default(1)
+  maxGuests Int             @default(2)
+  floor     Int?
+  amenities String[]
+  rates     Json            @default("[]")
+  photos    Json            @default("[]")
+  status    HotelRoomStatus @default(AVAILABLE)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  hotel    Hotel          @relation(fields: [hotelId], references: [hotelId], onDelete: Cascade)
+  bookings HotelBooking[]
+
+  @@index([hotelId])
+}
+
+model HotelFacility {
+  facilityId        Int                 @id @default(autoincrement())
+  hotelId           Int
+  name              String
+  category          String
+  location          String?
+  status            HotelFacilityStatus @default(ACTIVE)
+  description       String?
+  hours             String?
+  metricLabel       String?
+  metricValue       String?
+  occupancyPercent  Int                 @default(0)
+  maintenanceNotice String?
+  imageUrl          String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  hotel Hotel @relation(fields: [hotelId], references: [hotelId], onDelete: Cascade)
+
+  @@index([hotelId])
+}
+
+model HotelPackage {
+  packageId      Int                @id @default(autoincrement())
+  hotelId        Int
+  name           String
+  duration       String
+  priceLkr       Int
+  priceUnit      String             @default("net / package")
+  description    String?
+  demandBadge    String?
+  isBestSeller   Boolean            @default(false)
+  status         HotelPackageStatus @default(ACTIVE)
+  availableCount String?
+  tags           String[]
+  imageUrl       String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  hotel Hotel @relation(fields: [hotelId], references: [hotelId], onDelete: Cascade)
+
+  @@index([hotelId])
+}
+
+// Dates are stored as YYYY-MM-DD strings so a booking day never shifts with time zones.
+model HotelBooking {
+  bookingId       Int                @id @default(autoincrement())
+  reference       String             @unique
+  hotelId         Int
+  roomId          Int
+  touristId       Int
+  checkIn         String
+  checkOut        String
+  nights          Int
+  adults          Int
+  children        Int                @default(0)
+  mealPlan        String
+  guestName       String
+  guestEmail      String
+  guestPhone      String
+  specialRequests String?
+  nightlyRate     Int
+  baseTotal       Int
+  serviceCharge   Int
+  tax             Int
+  totalAmount     Int
+  paymentStatus   HotelPaymentStatus @default(PAY_AT_PROPERTY)
+  status          HotelBookingStatus @default(PENDING)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  hotel   Hotel        @relation(fields: [hotelId], references: [hotelId], onDelete: Cascade)
+  room    HotelRoom    @relation(fields: [roomId], references: [roomId], onDelete: Cascade)
+  tourist Tourist      @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  review  HotelReview?
+
+  @@index([hotelId, status])
+  @@index([roomId, status])
+  @@index([touristId])
+}
+
+model HotelReview {
+  reviewId       Int       @id @default(autoincrement())
+  bookingId      Int       @unique
+  hotelId        Int
+  touristId      Int
+  rating         Int
+  title          String?
+  comment        String
+  categoryScores Json?
+  reply          String?
+  repliedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  booking HotelBooking @relation(fields: [bookingId], references: [bookingId], onDelete: Cascade)
+  hotel   Hotel        @relation(fields: [hotelId], references: [hotelId], onDelete: Cascade)
+  tourist Tourist      @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+
+  @@index([hotelId])
 }

@@ -1,9 +1,13 @@
 'use client';
 
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 
 import HostSetupLayout from '@/components/provider/hotel/host-setup-layout';
+import { getErrorMessage } from '@/lib/api';
 import { updateHotelListing } from '@/lib/guide-registration';
+import { clearHotelDraft, getHotelDraft, getStagedHotelPhotos } from '@/lib/hotel-draft';
+import { submitHotelApplication, type HotelApplicationInput } from '@/lib/hotels-api';
 import type { PropertyCategory } from '@/lib/hotel-setup';
 
 const base = '/provider/verification-main/hotel-verification';
@@ -158,8 +162,12 @@ function renderRich(text: string): ReactNode {
 }
 
 export default function AgreementForm({ category }: { category: PropertyCategory }) {
+  const router = useRouter();
   const [accepted, setAccepted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const [activeId, setActiveId] = useState(navItems[0].id);
+  const [draft] = useState(() => getHotelDraft());
 
   useEffect(() => {
     const targets = navItems
@@ -183,19 +191,75 @@ export default function AgreementForm({ category }: { category: PropertyCategory
     setActiveId(id);
   };
 
+  const handleSubmit = async () => {
+    if (!accepted || submitting) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      const currentDraft = getHotelDraft();
+      const payload: HotelApplicationInput = {
+        category: currentDraft.category ?? category,
+        propertyType: currentDraft.propertyType,
+        name: currentDraft.name ?? '',
+        isChain: Boolean(currentDraft.isChain),
+        starRating: currentDraft.starRating,
+        province: currentDraft.province ?? '',
+        district: currentDraft.district ?? '',
+        city: currentDraft.city ?? '',
+        addressLine1: currentDraft.addressLine1 ?? '',
+        addressLine2: currentDraft.addressLine2,
+        postalCode: currentDraft.postalCode,
+        latitude: currentDraft.latitude,
+        longitude: currentDraft.longitude,
+        checkInTime: currentDraft.checkInTime ?? '14:00',
+        checkOutTime: currentDraft.checkOutTime ?? '12:00',
+        refundPolicyId: currentDraft.refundPolicyId ?? 'refund-2-days',
+        availableAmenities: currentDraft.availableAmenities ?? {},
+        ownerFirstName: currentDraft.ownerFirstName ?? '',
+        ownerLastName: currentDraft.ownerLastName ?? '',
+        ownerNationality: currentDraft.ownerNationality,
+        ownerPhone: currentDraft.ownerPhone ?? '',
+        ownerLanguage: currentDraft.ownerLanguage,
+        ownerAddress1: currentDraft.ownerAddress1,
+        ownerAddress2: currentDraft.ownerAddress2,
+        ownerProvince: currentDraft.ownerProvince,
+        ownerCity: currentDraft.ownerCity,
+        ownerPostalCode: currentDraft.ownerPostalCode,
+        ownerCountry: currentDraft.ownerCountry,
+        bankTransfer: Boolean(currentDraft.bankTransfer),
+        accountHolder: currentDraft.accountHolder,
+        bankName: currentDraft.bankName,
+        branchName: currentDraft.branchName,
+        accountNumber: currentDraft.accountNumber,
+        swiftCode: currentDraft.swiftCode,
+        photoTags: currentDraft.photoTags,
+        rooms: currentDraft.rooms,
+      };
+
+      const files = getStagedHotelPhotos().map((p) => p.file);
+      const created = await submitHotelApplication(payload, files);
+
+      updateHotelListing({
+        propertyName: created.name,
+        sessionId: created.reference,
+        partnerId: String(created.hotelId),
+        submittedAt: created.submittedAt,
+      });
+      clearHotelDraft();
+      router.push(`${base}/complete?category=${category}`);
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setSubmitting(false);
+    }
+  };
+
   return (
     <HostSetupLayout
       backHref={`${base}/account-details?category=${category}`}
       nextHref={`${base}/complete?category=${category}`}
-      nextDisabled={!accepted}
-      nextLabel="Accept & Submit ✓"
-      onNext={() =>
-        updateHotelListing({
-          sessionId: String(Math.floor(10000 + Math.random() * 90000)),
-          partnerId: String(Math.floor(100 + Math.random() * 900)),
-          submittedAt: new Date().toISOString(),
-        })
-      }
+      nextDisabled={!accepted || submitting}
+      nextLabel={submitting ? 'Submitting...' : 'Accept & Submit ✓'}
+      onSubmit={handleSubmit}
       helpText="Need assistance? Consult the"
       helpLinkText="Partner Support Desk"
     >
@@ -203,6 +267,15 @@ export default function AgreementForm({ category }: { category: PropertyCategory
         <h1 className="brand-page-title text-3xl font-black tracking-[-0.06em] md:text-4xl">Sign your contract</h1>
         <p className="brand-page-subtitle mt-2 text-sm">Please review and accept the terms to continue.</p>
       </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+        >
+          {error}
+        </div>
+      )}
 
       <div className="mt-8 grid gap-6 md:grid-cols-[220px_1fr]">
         <aside className="hidden md:block">
@@ -245,7 +318,8 @@ export default function AgreementForm({ category }: { category: PropertyCategory
           </p>
           <p className="my-3 text-xs font-bold uppercase tracking-[0.2em] text-[#b08d1f]">And</p>
           <p className="text-sm leading-relaxed text-[#4e5568]">
-            <strong className="font-bold text-[#001a43]">Ceylon Hotel</strong>, of 230, Galle Road, Colombo, Sri Lanka
+            <strong className="font-bold text-[#001a43]">{draft.name || 'Your Property'}</strong>, of{' '}
+            {[draft.addressLine1, draft.city, draft.province, 'Sri Lanka'].filter(Boolean).join(', ')}
           </p>
 
           {contractSections.map((section) => (

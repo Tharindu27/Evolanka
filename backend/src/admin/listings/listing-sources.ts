@@ -3,7 +3,7 @@ import type { PrismaService } from '../../prisma/prisma.service';
 
 // Every listing kind is reviewed the same way, so all of them share these four statuses.
 export type ListingStatus = 'PENDING' | 'ACTIVE' | 'REJECTED' | 'SUSPENDED';
-export type ReviewableCategory = 'TOUR_GUIDE' | 'RENTAL';
+export type ReviewableCategory = 'TOUR_GUIDE' | 'RENTAL' | 'HOTEL';
 
 export type ListingField = { label: string; value: string };
 export type ListingDocumentView = { type: string; label: string; name: string; mimeType: string; size: number; uploadedAt: Date };
@@ -234,7 +234,104 @@ const rentals: ListingSource = {
   },
 };
 
+const hotelRow = (hotel: Prisma.HotelGetPayload<{ include: { provider: typeof providerSelect } }>): AdminListingRow => ({
+  category: 'HOTEL',
+  id: hotel.hotelId,
+  reference: hotel.reference,
+  title: hotel.name,
+  location: `${hotel.city}, ${hotel.district}`,
+  status: hotel.status,
+  reason: hotel.rejectionReason,
+  submittedAt: hotel.submittedAt,
+  reviewedAt: hotel.reviewedAt,
+  provider: providerOf(hotel),
+  contactEmail: hotel.ownerEmail ?? hotel.provider.email,
+});
+
+const hotels: ListingSource = {
+  kind: 'hotel property',
+
+  async list(prisma) {
+    const items = await prisma.hotel.findMany({ include: { provider: providerSelect }, orderBy: { submittedAt: 'desc' } });
+    return items.map(hotelRow);
+  },
+
+  async detail(prisma, id) {
+    const hotel = await prisma.hotel.findUnique({
+      where: { hotelId: id },
+      include: { provider: providerSelect, photos: { orderBy: { position: 'asc' } }, rooms: true },
+    });
+    if (!hotel) return null;
+    return {
+      ...hotelRow(hotel),
+      sections: [
+        {
+          title: 'Property details',
+          fields: fields([
+            ['Name', hotel.name],
+            ['Category', hotel.category],
+            ['Property type', hotel.propertyType],
+            ['Part of chain', yesNo(hotel.isChain)],
+            ['Star rating', hotel.starRating ? `${hotel.starRating} stars` : null],
+            ['Rooms configured', hotel.rooms.length],
+            ['Check-in / Check-out', `${hotel.checkInTime} / ${hotel.checkOutTime}`],
+            ['Refund policy', hotel.refundPolicyId],
+          ]),
+        },
+        {
+          title: 'Location',
+          fields: fields([
+            ['Address', [hotel.addressLine1, hotel.addressLine2].filter(Boolean).join(', ')],
+            ['City', hotel.city],
+            ['District', hotel.district],
+            ['Province', hotel.province],
+            ['Postal code', hotel.postalCode],
+          ]),
+        },
+        {
+          title: 'Owner & bank details',
+          fields: fields([
+            ['Owner name', `${hotel.ownerFirstName} ${hotel.ownerLastName}`],
+            ['Phone', hotel.ownerPhone],
+            ['Email', hotel.ownerEmail],
+            ['Nationality', hotel.ownerNationality],
+            ['Bank transfer', yesNo(hotel.bankTransfer)],
+            ['Bank', [hotel.bankName, hotel.branchName].filter(Boolean).join(', ')],
+            ['Account holder', hotel.accountHolder],
+            ['Account number', hotel.accountNumber],
+          ]),
+        },
+      ],
+      documents: hotel.photos.map((photo, index) => ({
+        type: `photo-${photo.photoId}`,
+        label: photo.tag || (photo.isCover ? 'Cover photo' : `Photo ${index + 1}`),
+        name: photo.originalName || `photo-${photo.photoId}.jpg`,
+        mimeType: photo.mimeType || 'image/jpeg',
+        size: photo.size ?? 0,
+        uploadedAt: photo.createdAt,
+      })),
+    };
+  },
+
+  async document(prisma, id, type) {
+    const photoId = Number(type.replace(/^photo-/, ''));
+    if (!Number.isInteger(photoId)) return null;
+    const photo = await prisma.hotelPhoto.findFirst({ where: { hotelId: id, photoId } });
+    if (!photo) return null;
+    return {
+      url: photo.url,
+      mimeType: photo.mimeType || 'image/jpeg',
+      originalName: photo.originalName || `photo-${photo.photoId}.jpg`,
+    };
+  },
+
+  async setStatus(prisma, id, change) {
+    await prisma.hotel.update({ where: { hotelId: id }, data: change });
+  },
+};
+
 export const REVIEWABLE_SOURCES: Record<ReviewableCategory, ListingSource> = {
   TOUR_GUIDE: tourGuides,
   RENTAL: rentals,
+  HOTEL: hotels,
 };

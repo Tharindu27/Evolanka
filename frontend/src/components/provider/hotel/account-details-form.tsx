@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 
 import HostSetupLayout from '@/components/provider/hotel/host-setup-layout';
+import { saveHotelDraft } from '@/lib/hotel-draft';
 import type { PropertyCategory } from '@/lib/hotel-setup';
 
 const base = '/provider/verification-main/hotel-verification';
@@ -143,6 +144,27 @@ export default function AccountDetailsForm({ category }: { category: PropertyCat
       backHref={`${base}/upload-image?category=${category}`}
       nextHref={`${base}/agreement?category=${category}`}
       nextDisabled={!isValid}
+      onNext={() =>
+        saveHotelDraft({
+          ownerFirstName: form.firstName.trim(),
+          ownerLastName: form.lastName.trim(),
+          ownerNationality: form.nationality.trim() || undefined,
+          ownerPhone: form.phone.trim(),
+          ownerLanguage: form.language || undefined,
+          ownerAddress1: form.address1.trim() || undefined,
+          ownerAddress2: form.address2.trim() || undefined,
+          ownerProvince: form.province.trim() || undefined,
+          ownerCity: form.city.trim() || undefined,
+          ownerPostalCode: form.postalCode.trim() || undefined,
+          ownerCountry: form.country.trim() || undefined,
+          bankTransfer,
+          accountHolder: form.accountHolder.trim() || undefined,
+          bankName: form.bankName.trim() || undefined,
+          branchName: form.branchName.trim() || undefined,
+          accountNumber: form.accountNumber.trim() || undefined,
+          swiftCode: form.swift.trim() || undefined,
+        })
+      }
       helpText="Need assistance setting up bank payouts?"
       helpLinkText="Contact EVOLANKA Host Financial Support ↗"
     >

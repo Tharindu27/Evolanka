@@ -1,0 +1,305 @@
+import { Type } from 'class-transformer';
+import {
+  IsArray,
+  IsBoolean,
+  IsEmail,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsObject,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
+
+export const HOTEL_CATEGORIES = ['hotel', 'home', 'apartment', 'unique-stay'] as const;
+
+export class HotelBedDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  type: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  count: number;
+}
+
+export class HotelPaxRateDto {
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  adults: number;
+
+  @IsObject()
+  prices: Record<string, string | number>;
+}
+
+export class HotelRoomInputDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  roomType: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  name: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => HotelBedDto)
+  beds?: HotelBedDto[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(5000)
+  sizeSqm?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  bathrooms?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  quantity?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  maxGuests?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  floor?: number;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  amenities?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => HotelPaxRateDto)
+  rates?: HotelPaxRateDto[];
+}
+
+export class HotelInputDto {
+  // Property basics
+  @IsIn(HOTEL_CATEGORIES)
+  category: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  propertyType?: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(160)
+  name: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isChain?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(5)
+  starRating?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(3000)
+  description?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  highlights?: string[];
+
+  // Location
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  province: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  district: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  city: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  addressLine1: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  addressLine2?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  postalCode?: string;
+
+  @IsOptional()
+  @IsNumber()
+  latitude?: number;
+
+  @IsOptional()
+  @IsNumber()
+  longitude?: number;
+
+  // Schedule, policies & amenities
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  checkInTime?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  checkOutTime?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  refundPolicyId?: string;
+
+  @IsOptional()
+  @IsObject()
+  availableAmenities?: Record<string, string[]>;
+
+  // Owner / Host contact
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  ownerFirstName: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  ownerLastName: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  ownerNationality?: string;
+
+  @IsString()
+  @Matches(/^[+\d][\d\s-]{6,19}$/, { message: 'Enter a valid phone number' })
+  ownerPhone: string;
+
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(160)
+  ownerEmail?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  ownerLanguage?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  ownerAddress1?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  ownerAddress2?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  ownerProvince?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  ownerCity?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  ownerPostalCode?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  ownerCountry?: string;
+
+  // Bank details
+  @IsOptional()
+  @IsBoolean()
+  bankTransfer?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  accountHolder?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  bankName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  branchName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  accountNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  swiftCode?: string;
+
+  // Optional photo tags matching uploaded files order
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  photoTags?: string[];
+
+  // Rooms submitted during hotel registration
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => HotelRoomInputDto)
+  rooms?: HotelRoomInputDto[];
+}
+
+export class SubmitHotelDto {
+  @IsString()
+  data: string;
+}
+

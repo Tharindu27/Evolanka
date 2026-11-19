@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import HostSetupLayout from '@/components/provider/hotel/host-setup-layout';
+import { saveHotelDraft } from '@/lib/hotel-draft';
 
 export type PropertyOption = {
   id: string;
@@ -35,7 +36,16 @@ export default function PropertySelectionShell({
   const continueHref = selectedOption?.href ?? nextHref;
 
   return (
-    <HostSetupLayout backHref={backHref} nextHref={continueHref} nextDisabled={!selected}>
+    <HostSetupLayout
+      backHref={backHref}
+      nextHref={continueHref}
+      nextDisabled={!selected}
+      onNext={() => {
+        if (selectedOption && !selectedOption.href) {
+          saveHotelDraft({ propertyType: selectedOption.title });
+        }
+      }}
+    >
       <div className="mb-5 flex justify-center">
         <div className="inline-flex items-center gap-2 rounded-full border border-[#e6d9a8] bg-[#fbf6e4] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#b08d1f]">
           <span className="inline-flex h-2.5 w-2.5 rounded-full bg-[#b08d1f]" />

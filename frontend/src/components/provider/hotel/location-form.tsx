@@ -4,6 +4,7 @@ import { useState, type MouseEvent, type ReactNode } from 'react';
 
 import HostSetupLayout from '@/components/provider/hotel/host-setup-layout';
 import { provinceDistricts } from '@/data/provider-verification-data/sri-lanka-regions';
+import { saveHotelDraft } from '@/lib/hotel-draft';
 import { propertyCategoryHeading, type PropertyCategory } from '@/lib/hotel-setup';
 
 const base = '/provider/verification-main/hotel-verification';
@@ -77,6 +78,18 @@ export default function LocationForm({ category }: { category: PropertyCategory 
       backHref={`${base}/property-name?category=${category}`}
       nextHref={`${base}/facilities?category=${category}`}
       nextDisabled={!isValid}
+      onNext={() =>
+        saveHotelDraft({
+          province,
+          district,
+          city: city.trim(),
+          addressLine1: addressLine1.trim(),
+          addressLine2: addressLine2.trim() || undefined,
+          postalCode: postalCode.trim() || undefined,
+          latitude: latitude ?? undefined,
+          longitude: longitude ?? undefined,
+        })
+      }
       helpText="Need help setting up your location?"
     >
       <div className="mx-auto max-w-[640px] text-center">

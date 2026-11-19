@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import HostSetupLayout from '@/components/provider/hotel/host-setup-layout';
 import { updateHotelListing } from '@/lib/guide-registration';
+import { saveHotelDraft } from '@/lib/hotel-draft';
 import { propertyCategoryHeading, type PropertyCategory } from '@/lib/hotel-setup';
 
 const base = '/provider/verification-main/hotel-verification';
@@ -28,7 +29,19 @@ export default function PropertyNameForm({ category }: { category: PropertyCateg
   const isValid = name.trim().length > 0 && isChain !== null;
 
   return (
-    <HostSetupLayout backHref={backHref} nextHref={`${base}/location?category=${category}`} nextDisabled={!isValid}>
+    <HostSetupLayout
+      backHref={backHref}
+      nextHref={`${base}/location?category=${category}`}
+      nextDisabled={!isValid}
+      onNext={() =>
+        saveHotelDraft({
+          category,
+          name: name.trim(),
+          isChain: isChain === 'yes',
+          starRating: stars > 0 ? stars : undefined,
+        })
+      }
+    >
       <div className="mx-auto max-w-[760px] text-center">
         <h1 className="brand-page-title text-4xl font-black tracking-[-0.06em] md:text-5xl">About your {heading}</h1>
         <p className="brand-page-subtitle mt-4 text-sm md:text-base">

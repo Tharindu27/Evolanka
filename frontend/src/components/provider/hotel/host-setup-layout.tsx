@@ -9,6 +9,7 @@ type HostSetupLayoutProps = {
   helpLinkText?: string;
   nextLabel?: string;
   onNext?: () => void;
+  onSubmit?: () => void;
   children: ReactNode;
 };
 
@@ -20,6 +21,7 @@ export default function HostSetupLayout({
   helpLinkText = 'Consult the EVOLANKA Listing Guidelines',
   nextLabel = 'Continue',
   onNext,
+  onSubmit,
   children,
 }: HostSetupLayoutProps) {
   return (
@@ -66,22 +68,37 @@ export default function HostSetupLayout({
             Previous
           </Link>
 
-          <Link
-            href={nextHref}
-            aria-disabled={nextDisabled}
-            tabIndex={nextDisabled ? -1 : undefined}
-            onClick={(event) => {
-              if (nextDisabled) event.preventDefault();
-              else onNext?.();
-            }}
-            className={[
-              'btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold shadow-lg shadow-[#001a43]/15 transition',
-              nextDisabled ? 'pointer-events-none cursor-not-allowed opacity-50' : 'hover:-translate-y-0.5',
-            ].join(' ')}
-          >
-            {nextLabel}
-            <span>→</span>
-          </Link>
+          {onSubmit ? (
+            <button
+              type="button"
+              disabled={nextDisabled}
+              onClick={onSubmit}
+              className={[
+                'btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold shadow-lg shadow-[#001a43]/15 transition',
+                nextDisabled ? 'pointer-events-none cursor-not-allowed opacity-50' : 'hover:-translate-y-0.5',
+              ].join(' ')}
+            >
+              {nextLabel}
+              <span>→</span>
+            </button>
+          ) : (
+            <Link
+              href={nextHref}
+              aria-disabled={nextDisabled}
+              tabIndex={nextDisabled ? -1 : undefined}
+              onClick={(event) => {
+                if (nextDisabled) event.preventDefault();
+                else onNext?.();
+              }}
+              className={[
+                'btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-bold shadow-lg shadow-[#001a43]/15 transition',
+                nextDisabled ? 'pointer-events-none cursor-not-allowed opacity-50' : 'hover:-translate-y-0.5',
+              ].join(' ')}
+            >
+              {nextLabel}
+              <span>→</span>
+            </Link>
+          )}
         </div>
       </footer>
     </main>
