@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import HotelDashboardTopbar from "./HotelDashboardTopbar";
 import HotelDashboardSidebar from "./HotelDashboardSidebar";
 import { hotelListingName } from "@/data/provider-listings-data/hotel-listings";
+import { getToken } from "@/lib/api";
+import { fetchMyHotel } from "@/lib/hotels-api";
 
 interface HotelOwnerShellProps {
   hotelId: string;
@@ -16,7 +18,9 @@ export default function HotelOwnerShell({
   hotelName,
   children,
 }: HotelOwnerShellProps) {
-  const displayName = hotelName ?? hotelListingName(hotelId) ?? "Grand Azure Villa";
+  const [resolvedName, setResolvedName] = useState<string>(
+    hotelName ?? hotelListingName(hotelId) ?? "My Property"
+  );
   // Theme state: defaults to light mode to match the rest of Evolanka, while supporting dark toggle
   const [isDark, setIsDark] = useState<boolean>(false);
   const [mounted, setMounted] = useState<boolean>(false);
@@ -30,6 +34,28 @@ export default function HotelOwnerShell({
       setIsDark(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (hotelName) {
+      setResolvedName(hotelName);
+      return;
+    }
+    const numericId = Number(hotelId);
+    if (!Number.isInteger(numericId) || numericId <= 0 || !getToken("provider")) return;
+
+    let cancelled = false;
+    fetchMyHotel(numericId)
+      .then((data) => {
+        if (!cancelled && data?.name) setResolvedName(data.name);
+      })
+      .catch(() => {
+        // Keep fallback name if request fails
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hotelId, hotelName]);
 
   const handleToggleTheme = () => {
     setIsDark((prev) => {
@@ -53,7 +79,7 @@ export default function HotelOwnerShell({
         onToggleTheme={handleToggleTheme}
       />
       <div className="flex flex-1 min-h-0">
-        <HotelDashboardSidebar hotelId={hotelId} hotelName={displayName} />
+        <HotelDashboardSidebar hotelId={hotelId} hotelName={resolvedName} />
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-8 overflow-y-auto max-w-7xl mx-auto">
           {children}
         </main>

@@ -127,6 +127,99 @@ export async function fetchMyHotel(hotelId: number) {
   return data;
 }
 
+export type HotelOverviewBooking = {
+  bookingId: number;
+  reference: string;
+  guestName: string;
+  guestEmail: string;
+  roomName: string;
+  roomType: string;
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  status: 'PENDING' | 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'DECLINED' | 'CANCELLED';
+  totalAmount: number;
+  paymentStatus: 'PAID' | 'PARTIAL' | 'PAY_AT_PROPERTY';
+};
+
+export type HotelOverviewRoomOccupancy = {
+  roomId: number;
+  name: string;
+  roomType: string;
+  total: number;
+  occupied: number;
+  percentage: number;
+  status: 'AVAILABLE' | 'OCCUPIED' | 'CLEANING' | 'MAINTENANCE';
+};
+
+export type HotelOverviewReview = {
+  reviewId: number;
+  rating: number;
+  title: string | null;
+  comment: string;
+  guestName: string;
+  guestCountry: string;
+  roomName: string;
+  createdAt: string;
+  replied: boolean;
+};
+
+export type HotelOverviewResponse = {
+  hotel: {
+    hotelId: number;
+    reference: string;
+    name: string;
+    status: HotelStatus;
+    category: string;
+    propertyType: string | null;
+    location: string;
+    district: string;
+    ownerName: string;
+    roomTypesCount: number;
+    totalUnits: number;
+  };
+  kpis: {
+    occupancyPercent: number;
+    occupiedUnits: number;
+    totalUnits: number;
+    activeBookings: number;
+    todayCheckIns: number;
+    monthlyNetRevenueLkr: number;
+    averageRating: number;
+    reviewCount: number;
+  };
+  recentBookings: HotelOverviewBooking[];
+  roomOccupancy: HotelOverviewRoomOccupancy[];
+  latestReview: HotelOverviewReview | null;
+  payout: {
+    estimatedNetPayoutLkr: number;
+    commissionRatePercent: number;
+    bankName: string | null;
+    accountNumberMasked: string | null;
+    nextDisbursementDate: string;
+  };
+};
+
+export async function fetchHotelOverview(hotelId: number): Promise<HotelOverviewResponse> {
+  const { data } = await api.get<HotelOverviewResponse>(`/hotels/me/${hotelId}/overview`, {
+    headers: authHeaders(),
+  });
+  return data;
+}
+
+export async function updateHotelBookingStatus(
+  hotelId: number,
+  bookingId: number,
+  status: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'DECLINED' | 'CANCELLED',
+) {
+  const { data } = await api.patch(
+    `/hotels/me/${hotelId}/bookings/${bookingId}/status`,
+    { status },
+    { headers: authHeaders() },
+  );
+  return data;
+}
+
 export async function fetchPublicHotels(params?: {
   district?: string;
   category?: string;

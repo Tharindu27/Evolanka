@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 
 import HostSetupLayout from '@/components/provider/hotel/host-setup-layout';
-import { saveHotelDraft } from '@/lib/hotel-draft';
+import { getHotelDraft, saveHotelDraft } from '@/lib/hotel-draft';
 import type { PropertyCategory } from '@/lib/hotel-setup';
 
 const base = '/provider/verification-main/hotel-verification';
@@ -111,9 +111,59 @@ function Field({
   );
 }
 
+const requiredLabels: Record<
+  | 'firstName'
+  | 'lastName'
+  | 'nationality'
+  | 'phone'
+  | 'address1'
+  | 'province'
+  | 'city'
+  | 'country'
+  | 'accountHolder'
+  | 'bankName'
+  | 'branchName'
+  | 'accountNumber',
+  string
+> = {
+  firstName: 'First name',
+  lastName: 'Last name',
+  nationality: 'Nationality',
+  phone: 'Phone number',
+  address1: 'Address 1',
+  province: 'State / Province',
+  city: 'City',
+  country: 'Country',
+  accountHolder: 'Account holder name',
+  bankName: 'Bank name',
+  branchName: 'Branch name',
+  accountNumber: 'Account number',
+};
+
 export default function AccountDetailsForm({ category }: { category: PropertyCategory }) {
-  const [form, setForm] = useState<FormState>(initialState);
-  const [bankTransfer, setBankTransfer] = useState(false);
+  const [form, setForm] = useState<FormState>(() => {
+    const d = getHotelDraft();
+    return {
+      ...initialState,
+      firstName: d.ownerFirstName ?? '',
+      lastName: d.ownerLastName ?? '',
+      nationality: d.ownerNationality ?? '',
+      phone: d.ownerPhone ?? '',
+      language: d.ownerLanguage ?? '',
+      address1: d.ownerAddress1 ?? '',
+      address2: d.ownerAddress2 ?? '',
+      province: d.ownerProvince ?? '',
+      city: d.ownerCity ?? '',
+      postalCode: d.ownerPostalCode ?? '',
+      country: d.ownerCountry ?? '',
+      accountHolder: d.accountHolder ?? '',
+      bankName: d.bankName ?? '',
+      branchName: d.branchName ?? '',
+      accountNumber: d.accountNumber ?? '',
+      swift: d.swiftCode ?? '',
+    };
+  });
+  const [bankTransfer, setBankTransfer] = useState(() => Boolean(getHotelDraft().bankTransfer));
 
   const bind = (key: keyof FormState) => ({
     value: form[key],
@@ -123,21 +173,12 @@ export default function AccountDetailsForm({ category }: { category: PropertyCat
     },
   });
 
-  const required: (keyof FormState)[] = [
-    'firstName',
-    'lastName',
-    'nationality',
-    'phone',
-    'address1',
-    'province',
-    'city',
-    'country',
-    'accountHolder',
-    'bankName',
-    'branchName',
-    'accountNumber',
-  ];
-  const isValid = required.every((key) => form[key].trim()) && bankTransfer;
+  const missingFields = (Object.keys(requiredLabels) as (keyof typeof requiredLabels)[])
+    .filter((key) => !form[key].trim())
+    .map((key) => requiredLabels[key]);
+  if (!bankTransfer) missingFields.push('Bank transfer payout checkbox');
+
+  const isValid = missingFields.length === 0;
 
   return (
     <HostSetupLayout
@@ -332,6 +373,12 @@ export default function AccountDetailsForm({ category }: { category: PropertyCat
               </span>
             </div>
           </section>
+
+          {!isValid && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900">
+              To continue, please fill: <span className="font-bold">{missingFields.join(', ')}</span>
+            </div>
+          )}
         </div>
 
         <p className="mt-8 text-center text-[10px] font-semibold uppercase tracking-[0.2em] text-[#8a93a8]">

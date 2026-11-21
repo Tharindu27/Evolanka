@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -13,7 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { JwtAuthGuard, type AuthRequest } from '../common/guards/jwt-auth.guard';
-import { SubmitHotelDto } from './dto/hotel.dto';
+import { SubmitHotelDto, UpdateHotelBookingStatusDto } from './dto/hotel.dto';
 import { hotelPhotos } from './hotel-files';
 import { HotelsService } from './hotels.service';
 
@@ -47,6 +48,21 @@ export class HotelsController {
   @Get('me/:hotelId')
   one(@Req() req: AuthRequest, @Param('hotelId', ParseIntPipe) hotelId: number) {
     return this.hotels.getMine(providerId(req), hotelId);
+  }
+
+  @Get('me/:hotelId/overview')
+  overview(@Req() req: AuthRequest, @Param('hotelId', ParseIntPipe) hotelId: number) {
+    return this.hotels.getOverview(providerId(req), hotelId);
+  }
+
+  @Patch('me/:hotelId/bookings/:bookingId/status')
+  updateBookingStatus(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Param('bookingId', ParseIntPipe) bookingId: number,
+    @Body() dto: UpdateHotelBookingStatusDto,
+  ) {
+    return this.hotels.updateBookingStatus(providerId(req), hotelId, bookingId, dto.status);
   }
 }
 

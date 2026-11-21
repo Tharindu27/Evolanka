@@ -105,5 +105,59 @@ describe('HotelsService', () => {
     expect(result.reference).toMatch(/^EVO-HTL-\d{4}-\d{5}$/);
     expect(result.accountNumber).toBe('******7890');
   });
+
+  it('computes overview KPIs, room occupancy, and masked payout details', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+
+    prisma.hotel.findFirst.mockResolvedValue({
+      hotelId: 10,
+      reference: 'EVO-HTL-2026-12345',
+      name: 'Ceylon Sunset Resort',
+      status: 'PENDING',
+      category: 'hotel',
+      propertyType: 'Luxury Resort',
+      city: 'Galle',
+      province: 'Southern',
+      district: 'Galle',
+      ownerFirstName: 'Anuja',
+      ownerLastName: 'Isuranga',
+      bankName: 'BOC',
+      accountNumber: '123456',
+      rooms: [
+        { roomId: 1, name: 'Deluxe Room', roomType: 'Deluxe Room', quantity: 4, status: 'AVAILABLE' },
+      ],
+      bookings: [
+        {
+          bookingId: 100,
+          reference: 'EVO-HTL-BK-1',
+          roomId: 1,
+          guestName: 'Kavinda',
+          guestEmail: 'k@example.com',
+          room: { roomId: 1, name: 'Deluxe Room', roomType: 'Deluxe Room' },
+          checkIn: today,
+          checkOut: tomorrow,
+          nights: 1,
+          status: 'CONFIRMED',
+          totalAmount: 50000,
+          paymentStatus: 'PAID',
+          createdAt: new Date(),
+        },
+      ],
+      reviews: [],
+    });
+
+    const overview = await service.getOverview(1, 10);
+
+    expect(overview.hotel.name).toBe('Ceylon Sunset Resort');
+    expect(overview.kpis.totalUnits).toBe(4);
+    expect(overview.kpis.occupiedUnits).toBe(1);
+    expect(overview.kpis.occupancyPercent).toBe(25);
+    expect(overview.kpis.activeBookings).toBe(1);
+    expect(overview.kpis.monthlyNetRevenueLkr).toBe(44000);
+    expect(overview.payout.bankName).toBe('BOC');
+    expect(overview.payout.accountNumberMasked).toBe('**3456');
+    expect(overview.roomOccupancy[0].percentage).toBe(25);
+  });
 });
 

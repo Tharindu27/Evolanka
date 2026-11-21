@@ -303,3 +303,8 @@ export class SubmitHotelDto {
   data: string;
 }
 
+export class UpdateHotelBookingStatusDto {
+  @IsIn(['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'DECLINED', 'CANCELLED'])
+  status: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'DECLINED' | 'CANCELLED';
+}
+

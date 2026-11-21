@@ -170,6 +170,178 @@ export class HotelsService {
     return this.toOwnerView(hotel);
   }
 
+  async getOverview(providerId: number, hotelId: number) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      include: {
+        rooms: { orderBy: { roomId: 'asc' } },
+        bookings: {
+          include: { room: { select: { roomId: true, name: true, roomType: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+        reviews: {
+          include: {
+            tourist: { select: { name: true, country: true } },
+            booking: { include: { room: { select: { name: true } } } },
+          },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const today = new Date().toISOString().slice(0, 10);
+    const monthPrefix = today.slice(0, 7); // YYYY-MM
+
+    const totalUnits = hotel.rooms.reduce((sum, room) => sum + Math.max(1, room.quantity), 0);
+
+    const activeStatuses = new Set(['PENDING', 'CONFIRMED', 'CHECKED_IN']);
+    const activeBookings = hotel.bookings.filter((b) => activeStatuses.has(b.status));
+    const inHouseToday = hotel.bookings.filter(
+      (b) =>
+        (b.status === 'CHECKED_IN' || b.status === 'CONFIRMED') &&
+        b.checkIn <= today &&
+        b.checkOut > today,
+    );
+    const todayCheckIns = hotel.bookings.filter(
+      (b) => (b.status === 'CONFIRMED' || b.status === 'PENDING') && b.checkIn === today,
+    ).length;
+
+    const occupiedRoomCount =
+      inHouseToday.length > 0
+        ? Math.min(totalUnits, inHouseToday.length)
+        : hotel.rooms.filter((r) => r.status === 'OCCUPIED').reduce((sum, r) => sum + Math.max(1, r.quantity), 0);
+
+    const occupancyPercent = totalUnits > 0 ? Math.min(100, Math.round((occupiedRoomCount / totalUnits) * 100)) : 0;
+
+    const billableStatuses = new Set(['CONFIRMED', 'CHECKED_IN', 'COMPLETED']);
+    const monthlyGrossLkr = hotel.bookings
+      .filter((b) => billableStatuses.has(b.status) && b.createdAt.toISOString().slice(0, 7) === monthPrefix)
+      .reduce((sum, b) => sum + b.totalAmount, 0);
+
+    const commissionRatePercent = 12;
+    const monthlyNetRevenueLkr = Math.round(monthlyGrossLkr * (1 - commissionRatePercent / 100));
+
+    const totalBillableLkr = hotel.bookings
+      .filter((b) => billableStatuses.has(b.status))
+      .reduce((sum, b) => sum + b.totalAmount, 0);
+    const estimatedNetPayoutLkr = Math.round(totalBillableLkr * (1 - commissionRatePercent / 100));
+
+    const reviewCount = hotel.reviews.length;
+    const averageRating = reviewCount
+      ? Number((hotel.reviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount).toFixed(1))
+      : 0;
+
+    const roomOccupancy = hotel.rooms.map((room) => {
+      const total = Math.max(1, room.quantity);
+      const bookedToday = inHouseToday.filter((b) => b.roomId === room.roomId).length;
+      const occupied = room.status === 'OCCUPIED' ? total : Math.min(total, bookedToday);
+      const percentage = Math.round((occupied / total) * 100);
+      return {
+        roomId: room.roomId,
+        name: room.name,
+        roomType: room.roomType,
+        total,
+        occupied,
+        percentage,
+        status: room.status,
+      };
+    });
+
+    const recentBookings = hotel.bookings.slice(0, 8).map((b) => ({
+      bookingId: b.bookingId,
+      reference: b.reference,
+      guestName: b.guestName,
+      guestEmail: b.guestEmail,
+      roomName: b.room.name,
+      roomType: b.room.roomType,
+      checkIn: b.checkIn,
+      checkOut: b.checkOut,
+      nights: b.nights,
+      status: b.status,
+      totalAmount: b.totalAmount,
+      paymentStatus: b.paymentStatus,
+    }));
+
+    const latest = hotel.reviews[0] ?? null;
+    const latestReview = latest
+      ? {
+          reviewId: latest.reviewId,
+          rating: latest.rating,
+          title: latest.title,
+          comment: latest.comment,
+          guestName: latest.tourist.name,
+          guestCountry: latest.tourist.country,
+          roomName: latest.booking.room.name,
+          createdAt: latest.createdAt,
+          replied: Boolean(latest.reply),
+        }
+      : null;
+
+    // Next payout is rolling every 3 days per partner agreement
+    const nextPayout = new Date();
+    nextPayout.setDate(nextPayout.getDate() + 3);
+
+    return {
+      hotel: {
+        hotelId: hotel.hotelId,
+        reference: hotel.reference,
+        name: hotel.name,
+        status: hotel.status,
+        category: hotel.category,
+        propertyType: hotel.propertyType,
+        location: `${hotel.city}, ${hotel.province}`,
+        district: hotel.district,
+        ownerName: `${hotel.ownerFirstName} ${hotel.ownerLastName}`.trim(),
+        roomTypesCount: hotel.rooms.length,
+        totalUnits,
+      },
+      kpis: {
+        occupancyPercent,
+        occupiedUnits: occupiedRoomCount,
+        totalUnits,
+        activeBookings: activeBookings.length,
+        todayCheckIns,
+        monthlyNetRevenueLkr,
+        averageRating,
+        reviewCount,
+      },
+      recentBookings,
+      roomOccupancy,
+      latestReview,
+      payout: {
+        estimatedNetPayoutLkr,
+        commissionRatePercent,
+        bankName: hotel.bankName,
+        accountNumberMasked: maskAccount(hotel.accountNumber),
+        nextDisbursementDate: nextPayout.toISOString(),
+      },
+    };
+  }
+
+  async updateBookingStatus(
+    providerId: number,
+    hotelId: number,
+    bookingId: number,
+    status: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'DECLINED' | 'CANCELLED',
+  ) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const booking = await this.prisma.hotelBooking.findFirst({
+      where: { bookingId, hotelId },
+    });
+    if (!booking) throw new NotFoundException('Booking not found');
+
+    return this.prisma.hotelBooking.update({
+      where: { bookingId },
+      data: { status },
+    });
+  }
+
   async listPublic(filters?: { district?: string; category?: string; search?: string }) {
     const where: Prisma.HotelWhereInput = { status: 'ACTIVE' };
     if (filters?.district) {
