@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Param,
@@ -14,7 +15,13 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { JwtAuthGuard, type AuthRequest } from '../common/guards/jwt-auth.guard';
-import { SubmitHotelDto, UpdateHotelBookingStatusDto } from './dto/hotel.dto';
+import {
+  CreateHotelRoomDto,
+  SubmitHotelDto,
+  UpdateHotelBookingStatusDto,
+  UpdateHotelRoomDto,
+  UpdateHotelRoomStatusDto,
+} from './dto/hotel.dto';
 import { hotelPhotos } from './hotel-files';
 import { HotelsService } from './hotels.service';
 
@@ -63,6 +70,49 @@ export class HotelsController {
     @Body() dto: UpdateHotelBookingStatusDto,
   ) {
     return this.hotels.updateBookingStatus(providerId(req), hotelId, bookingId, dto.status);
+  }
+
+  @Get('me/:hotelId/rooms')
+  listRooms(@Req() req: AuthRequest, @Param('hotelId', ParseIntPipe) hotelId: number) {
+    return this.hotels.listRooms(providerId(req), hotelId);
+  }
+
+  @Post('me/:hotelId/rooms')
+  createRoom(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Body() dto: CreateHotelRoomDto,
+  ) {
+    return this.hotels.createRoom(providerId(req), hotelId, dto);
+  }
+
+  @Patch('me/:hotelId/rooms/:roomId')
+  updateRoom(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Param('roomId', ParseIntPipe) roomId: number,
+    @Body() dto: UpdateHotelRoomDto,
+  ) {
+    return this.hotels.updateRoom(providerId(req), hotelId, roomId, dto);
+  }
+
+  @Patch('me/:hotelId/rooms/:roomId/status')
+  updateRoomStatus(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Param('roomId', ParseIntPipe) roomId: number,
+    @Body() dto: UpdateHotelRoomStatusDto,
+  ) {
+    return this.hotels.updateRoomStatus(providerId(req), hotelId, roomId, dto.status);
+  }
+
+  @Delete('me/:hotelId/rooms/:roomId')
+  deleteRoom(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Param('roomId', ParseIntPipe) roomId: number,
+  ) {
+    return this.hotels.deleteRoom(providerId(req), hotelId, roomId);
   }
 }
 

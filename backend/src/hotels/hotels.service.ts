@@ -5,7 +5,7 @@ import { validate } from 'class-validator';
 import { CloudinaryService } from '../media/cloudinary.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PUBLIC_FOLDER, StorageService } from '../storage/storage.service';
-import { HotelInputDto } from './dto/hotel.dto';
+import { CreateHotelRoomDto, HotelInputDto, UpdateHotelRoomDto, type HotelRoomStatusType } from './dto/hotel.dto';
 
 const clean = (value?: string | null) => {
   const trimmed = value?.trim();
@@ -340,6 +340,104 @@ export class HotelsService {
       where: { bookingId },
       data: { status },
     });
+  }
+
+  async listRooms(providerId: number, hotelId: number) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      include: {
+        photos: { orderBy: { position: 'asc' }, take: 1 },
+        rooms: { orderBy: { roomId: 'asc' } },
+      },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const fallbackImage = hotel.photos[0]?.url ?? null;
+    return {
+      hotelId: hotel.hotelId,
+      hotelName: hotel.name,
+      fallbackImage,
+      rooms: hotel.rooms,
+    };
+  }
+
+  async createRoom(providerId: number, hotelId: number, dto: CreateHotelRoomDto) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    return this.prisma.hotelRoom.create({
+      data: {
+        hotelId,
+        roomType: dto.roomType.trim(),
+        name: dto.name.trim(),
+        beds: (dto.beds ?? []) as unknown as Prisma.InputJsonValue,
+        sizeSqm: dto.sizeSqm ?? null,
+        bathrooms: dto.bathrooms ?? 1,
+        quantity: dto.quantity ?? 1,
+        maxGuests: dto.maxGuests ?? estimateMaxGuests(dto.beds),
+        floor: dto.floor ?? null,
+        amenities: dto.amenities ?? [],
+        rates: (dto.rates ?? []) as unknown as Prisma.InputJsonValue,
+        photos: [] as Prisma.InputJsonValue,
+        status: dto.status ?? 'AVAILABLE',
+      },
+    });
+  }
+
+  async updateRoom(providerId: number, hotelId: number, roomId: number, dto: UpdateHotelRoomDto) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const existing = await this.prisma.hotelRoom.findFirst({ where: { roomId, hotelId } });
+    if (!existing) throw new NotFoundException('Room not found');
+
+    return this.prisma.hotelRoom.update({
+      where: { roomId },
+      data: {
+        ...(dto.roomType !== undefined ? { roomType: dto.roomType.trim() } : {}),
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.beds !== undefined ? { beds: dto.beds as unknown as Prisma.InputJsonValue } : {}),
+        ...(dto.sizeSqm !== undefined ? { sizeSqm: dto.sizeSqm } : {}),
+        ...(dto.bathrooms !== undefined ? { bathrooms: dto.bathrooms } : {}),
+        ...(dto.quantity !== undefined ? { quantity: dto.quantity } : {}),
+        ...(dto.maxGuests !== undefined ? { maxGuests: dto.maxGuests } : {}),
+        ...(dto.floor !== undefined ? { floor: dto.floor } : {}),
+        ...(dto.amenities !== undefined ? { amenities: dto.amenities } : {}),
+        ...(dto.rates !== undefined ? { rates: dto.rates as unknown as Prisma.InputJsonValue } : {}),
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+      },
+    });
+  }
+
+  async updateRoomStatus(providerId: number, hotelId: number, roomId: number, status: HotelRoomStatusType) {
+    return this.updateRoom(providerId, hotelId, roomId, { status });
+  }
+
+  async deleteRoom(providerId: number, hotelId: number, roomId: number) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const existing = await this.prisma.hotelRoom.findFirst({ where: { roomId, hotelId } });
+    if (!existing) throw new NotFoundException('Room not found');
+
+    const activeBookingCount = await this.prisma.hotelBooking.count({
+      where: { roomId, status: { in: ['PENDING', 'CONFIRMED', 'CHECKED_IN'] } },
+    });
+    if (activeBookingCount > 0) {
+      throw new BadRequestException('Cannot delete a room that has active bookings');
+    }
+
+    await this.prisma.hotelRoom.delete({ where: { roomId } });
+    return { deleted: true, roomId };
   }
 
   async listPublic(filters?: { district?: string; category?: string; search?: string }) {

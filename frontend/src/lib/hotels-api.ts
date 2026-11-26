@@ -220,6 +220,99 @@ export async function updateHotelBookingStatus(
   return data;
 }
 
+export type HotelRoomStatus = 'AVAILABLE' | 'OCCUPIED' | 'CLEANING' | 'MAINTENANCE';
+
+export type HotelRoomRecord = {
+  roomId: number;
+  hotelId: number;
+  roomType: string;
+  name: string;
+  beds: HotelBedInput[];
+  sizeSqm: number | null;
+  bathrooms: number;
+  quantity: number;
+  maxGuests: number;
+  floor: number | null;
+  amenities: string[];
+  rates: HotelPaxRateInput[];
+  photos: { id?: string; name?: string; url: string }[];
+  status: HotelRoomStatus;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type HotelRoomsListResponse = {
+  hotelId: number;
+  hotelName: string;
+  fallbackImage: string | null;
+  rooms: HotelRoomRecord[];
+};
+
+export type UpsertHotelRoomPayload = {
+  roomType: string;
+  name: string;
+  beds?: HotelBedInput[];
+  sizeSqm?: number;
+  bathrooms?: number;
+  quantity?: number;
+  maxGuests?: number;
+  floor?: number;
+  amenities?: string[];
+  rates?: HotelPaxRateInput[];
+  status?: HotelRoomStatus;
+};
+
+export async function fetchHotelRooms(hotelId: number): Promise<HotelRoomsListResponse> {
+  const { data } = await api.get<HotelRoomsListResponse>(`/hotels/me/${hotelId}/rooms`, {
+    headers: authHeaders(),
+  });
+  return data;
+}
+
+export async function createHotelRoom(
+  hotelId: number,
+  payload: UpsertHotelRoomPayload,
+): Promise<HotelRoomRecord> {
+  const { data } = await api.post<HotelRoomRecord>(`/hotels/me/${hotelId}/rooms`, payload, {
+    headers: authHeaders(),
+  });
+  return data;
+}
+
+export async function updateHotelRoom(
+  hotelId: number,
+  roomId: number,
+  payload: Partial<UpsertHotelRoomPayload>,
+): Promise<HotelRoomRecord> {
+  const { data } = await api.patch<HotelRoomRecord>(
+    `/hotels/me/${hotelId}/rooms/${roomId}`,
+    payload,
+    { headers: authHeaders() },
+  );
+  return data;
+}
+
+export async function updateHotelRoomStatus(
+  hotelId: number,
+  roomId: number,
+  status: HotelRoomStatus,
+): Promise<HotelRoomRecord> {
+  const { data } = await api.patch<HotelRoomRecord>(
+    `/hotels/me/${hotelId}/rooms/${roomId}/status`,
+    { status },
+    { headers: authHeaders() },
+  );
+  return data;
+}
+
+export async function deleteHotelRoom(hotelId: number, roomId: number) {
+  const { data } = await api.delete<{ deleted: boolean; roomId: number }>(
+    `/hotels/me/${hotelId}/rooms/${roomId}`,
+    { headers: authHeaders() },
+  );
+  return data;
+}
+
 export async function fetchPublicHotels(params?: {
   district?: string;
   category?: string;

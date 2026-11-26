@@ -308,3 +308,82 @@ export class UpdateHotelBookingStatusDto {
   status: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'DECLINED' | 'CANCELLED';
 }
 
+export const HOTEL_ROOM_STATUSES = ['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'] as const;
+export type HotelRoomStatusType = (typeof HOTEL_ROOM_STATUSES)[number];
+
+export class CreateHotelRoomDto extends HotelRoomInputDto {
+  @IsOptional()
+  @IsIn(HOTEL_ROOM_STATUSES)
+  status?: HotelRoomStatusType;
+}
+
+export class UpdateHotelRoomDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  roomType?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  name?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => HotelBedDto)
+  beds?: HotelBedDto[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(5000)
+  sizeSqm?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  bathrooms?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  quantity?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  maxGuests?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  floor?: number;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  amenities?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => HotelPaxRateDto)
+  rates?: HotelPaxRateDto[];
+
+  @IsOptional()
+  @IsIn(HOTEL_ROOM_STATUSES)
+  status?: HotelRoomStatusType;
+}
+
+export class UpdateHotelRoomStatusDto {
+  @IsIn(HOTEL_ROOM_STATUSES)
+  status: HotelRoomStatusType;
+}
+

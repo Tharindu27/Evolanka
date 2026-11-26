@@ -10,6 +10,15 @@ describe('HotelsService', () => {
       findMany: jest.fn(),
       findFirst: jest.fn(),
     },
+    hotelRoom: {
+      create: jest.fn(),
+      findFirst: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+    },
+    hotelBooking: {
+      count: jest.fn(),
+    },
   };
 
   const storage = {
@@ -158,6 +167,28 @@ describe('HotelsService', () => {
     expect(overview.payout.bankName).toBe('BOC');
     expect(overview.payout.accountNumberMasked).toBe('**3456');
     expect(overview.roomOccupancy[0].percentage).toBe(25);
+  });
+
+  it('creates a room and blocks deleting a room with active bookings', async () => {
+    prisma.hotel.findFirst.mockResolvedValue({ hotelId: 10 });
+    prisma.hotelRoom.create.mockResolvedValue({ roomId: 55, hotelId: 10, name: 'Sea Suite', status: 'AVAILABLE' });
+
+    const created = await service.createRoom(1, 10, {
+      roomType: 'Suite',
+      name: 'Sea Suite',
+      quantity: 2,
+      bathrooms: 1,
+    });
+    expect(created.roomId).toBe(55);
+
+    prisma.hotelRoom.findFirst.mockResolvedValue({ roomId: 55, hotelId: 10 });
+    prisma.hotelBooking.count.mockResolvedValue(1);
+    await expect(service.deleteRoom(1, 10, 55)).rejects.toThrow(BadRequestException);
+
+    prisma.hotelBooking.count.mockResolvedValue(0);
+    prisma.hotelRoom.delete.mockResolvedValue({ roomId: 55 });
+    const deleted = await service.deleteRoom(1, 10, 55);
+    expect(deleted).toEqual({ deleted: true, roomId: 55 });
   });
 });
 
