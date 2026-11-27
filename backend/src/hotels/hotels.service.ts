@@ -5,7 +5,15 @@ import { validate } from 'class-validator';
 import { CloudinaryService } from '../media/cloudinary.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PUBLIC_FOLDER, StorageService } from '../storage/storage.service';
-import { CreateHotelRoomDto, HotelInputDto, UpdateHotelRoomDto, type HotelRoomStatusType } from './dto/hotel.dto';
+import {
+  CreateHotelFacilityDto,
+  CreateHotelRoomDto,
+  HotelInputDto,
+  UpdateHotelAmenitiesPolicyDto,
+  UpdateHotelFacilityDto,
+  UpdateHotelRoomDto,
+  type HotelRoomStatusType,
+} from './dto/hotel.dto';
 
 const clean = (value?: string | null) => {
   const trimmed = value?.trim();
@@ -438,6 +446,128 @@ export class HotelsService {
 
     await this.prisma.hotelRoom.delete({ where: { roomId } });
     return { deleted: true, roomId };
+  }
+
+  async getFacilitiesAndAmenities(providerId: number, hotelId: number) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      include: {
+        photos: { orderBy: { position: 'asc' }, take: 1 },
+        facilities: { orderBy: { facilityId: 'asc' } },
+      },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    return {
+      hotelId: hotel.hotelId,
+      hotelName: hotel.name,
+      fallbackImage: hotel.photos[0]?.url ?? null,
+      checkInTime: hotel.checkInTime,
+      checkOutTime: hotel.checkOutTime,
+      refundPolicyId: hotel.refundPolicyId,
+      availableAmenities: (hotel.availableAmenities ?? {}) as Record<string, string[]>,
+      facilities: hotel.facilities,
+    };
+  }
+
+  async createFacility(providerId: number, hotelId: number, dto: CreateHotelFacilityDto) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    return this.prisma.hotelFacility.create({
+      data: {
+        hotelId,
+        name: dto.name.trim(),
+        category: dto.category.trim(),
+        location: clean(dto.location),
+        status: dto.status ?? 'ACTIVE',
+        description: clean(dto.description),
+        hours: clean(dto.hours) ?? '08:00 - 20:00',
+        metricLabel: clean(dto.metricLabel) ?? 'Status',
+        metricValue: clean(dto.metricValue) ?? 'Open to guests',
+        occupancyPercent: dto.occupancyPercent ?? 0,
+        maintenanceNotice: dto.status === 'MAINTENANCE' ? clean(dto.maintenanceNotice) : null,
+        imageUrl: clean(dto.imageUrl),
+      },
+    });
+  }
+
+  async updateFacility(providerId: number, hotelId: number, facilityId: number, dto: UpdateHotelFacilityDto) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const existing = await this.prisma.hotelFacility.findFirst({ where: { facilityId, hotelId } });
+    if (!existing) throw new NotFoundException('Facility not found');
+
+    return this.prisma.hotelFacility.update({
+      where: { facilityId },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.category !== undefined ? { category: dto.category.trim() } : {}),
+        ...(dto.location !== undefined ? { location: clean(dto.location) } : {}),
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+        ...(dto.description !== undefined ? { description: clean(dto.description) } : {}),
+        ...(dto.hours !== undefined ? { hours: clean(dto.hours) } : {}),
+        ...(dto.metricLabel !== undefined ? { metricLabel: clean(dto.metricLabel) } : {}),
+        ...(dto.metricValue !== undefined ? { metricValue: clean(dto.metricValue) } : {}),
+        ...(dto.occupancyPercent !== undefined ? { occupancyPercent: dto.occupancyPercent } : {}),
+        ...(dto.maintenanceNotice !== undefined
+          ? { maintenanceNotice: clean(dto.maintenanceNotice) }
+          : dto.status === 'ACTIVE'
+            ? { maintenanceNotice: null }
+            : {}),
+        ...(dto.imageUrl !== undefined ? { imageUrl: clean(dto.imageUrl) } : {}),
+      },
+    });
+  }
+
+  async deleteFacility(providerId: number, hotelId: number, facilityId: number) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const existing = await this.prisma.hotelFacility.findFirst({ where: { facilityId, hotelId } });
+    if (!existing) throw new NotFoundException('Facility not found');
+
+    await this.prisma.hotelFacility.delete({ where: { facilityId } });
+    return { deleted: true, facilityId };
+  }
+
+  async updateAmenitiesPolicy(providerId: number, hotelId: number, dto: UpdateHotelAmenitiesPolicyDto) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const updated = await this.prisma.hotel.update({
+      where: { hotelId },
+      data: {
+        ...(dto.checkInTime !== undefined ? { checkInTime: dto.checkInTime.trim() } : {}),
+        ...(dto.checkOutTime !== undefined ? { checkOutTime: dto.checkOutTime.trim() } : {}),
+        ...(dto.refundPolicyId !== undefined ? { refundPolicyId: dto.refundPolicyId.trim() } : {}),
+        ...(dto.availableAmenities !== undefined
+          ? { availableAmenities: dto.availableAmenities as Prisma.InputJsonValue }
+          : {}),
+      },
+      select: {
+        hotelId: true,
+        checkInTime: true,
+        checkOutTime: true,
+        refundPolicyId: true,
+        availableAmenities: true,
+      },
+    });
+
+    return updated;
   }
 
   async listPublic(filters?: { district?: string; category?: string; search?: string }) {

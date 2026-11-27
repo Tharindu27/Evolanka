@@ -16,9 +16,12 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard, type AuthRequest } from '../common/guards/jwt-auth.guard';
 import {
+  CreateHotelFacilityDto,
   CreateHotelRoomDto,
   SubmitHotelDto,
+  UpdateHotelAmenitiesPolicyDto,
   UpdateHotelBookingStatusDto,
+  UpdateHotelFacilityDto,
   UpdateHotelRoomDto,
   UpdateHotelRoomStatusDto,
 } from './dto/hotel.dto';
@@ -113,6 +116,48 @@ export class HotelsController {
     @Param('roomId', ParseIntPipe) roomId: number,
   ) {
     return this.hotels.deleteRoom(providerId(req), hotelId, roomId);
+  }
+
+  @Get('me/:hotelId/facilities')
+  listFacilities(@Req() req: AuthRequest, @Param('hotelId', ParseIntPipe) hotelId: number) {
+    return this.hotels.getFacilitiesAndAmenities(providerId(req), hotelId);
+  }
+
+  @Post('me/:hotelId/facilities')
+  createFacility(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Body() dto: CreateHotelFacilityDto,
+  ) {
+    return this.hotels.createFacility(providerId(req), hotelId, dto);
+  }
+
+  @Patch('me/:hotelId/facilities/:facilityId')
+  updateFacility(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Param('facilityId', ParseIntPipe) facilityId: number,
+    @Body() dto: UpdateHotelFacilityDto,
+  ) {
+    return this.hotels.updateFacility(providerId(req), hotelId, facilityId, dto);
+  }
+
+  @Delete('me/:hotelId/facilities/:facilityId')
+  deleteFacility(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Param('facilityId', ParseIntPipe) facilityId: number,
+  ) {
+    return this.hotels.deleteFacility(providerId(req), hotelId, facilityId);
+  }
+
+  @Patch('me/:hotelId/amenities-policy')
+  updateAmenitiesPolicy(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Body() dto: UpdateHotelAmenitiesPolicyDto,
+  ) {
+    return this.hotels.updateAmenitiesPolicy(providerId(req), hotelId, dto);
   }
 }
 

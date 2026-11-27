@@ -313,6 +313,106 @@ export async function deleteHotelRoom(hotelId: number, roomId: number) {
   return data;
 }
 
+export type HotelFacilityStatus = 'ACTIVE' | 'MAINTENANCE';
+
+export type HotelFacilityRecord = {
+  facilityId: number;
+  hotelId: number;
+  name: string;
+  category: string;
+  location: string | null;
+  status: HotelFacilityStatus;
+  description: string | null;
+  hours: string | null;
+  metricLabel: string | null;
+  metricValue: string | null;
+  occupancyPercent: number;
+  maintenanceNotice: string | null;
+  imageUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type HotelFacilitiesResponse = {
+  hotelId: number;
+  hotelName: string;
+  fallbackImage: string | null;
+  checkInTime: string;
+  checkOutTime: string;
+  refundPolicyId: string;
+  availableAmenities: Record<string, string[]>;
+  facilities: HotelFacilityRecord[];
+};
+
+export type UpsertHotelFacilityPayload = {
+  name: string;
+  category: string;
+  location?: string;
+  status?: HotelFacilityStatus;
+  description?: string;
+  hours?: string;
+  metricLabel?: string;
+  metricValue?: string;
+  occupancyPercent?: number;
+  maintenanceNotice?: string;
+  imageUrl?: string;
+};
+
+export async function fetchHotelFacilities(hotelId: number): Promise<HotelFacilitiesResponse> {
+  const { data } = await api.get<HotelFacilitiesResponse>(`/hotels/me/${hotelId}/facilities`, {
+    headers: authHeaders(),
+  });
+  return data;
+}
+
+export async function createHotelFacility(
+  hotelId: number,
+  payload: UpsertHotelFacilityPayload,
+): Promise<HotelFacilityRecord> {
+  const { data } = await api.post<HotelFacilityRecord>(
+    `/hotels/me/${hotelId}/facilities`,
+    payload,
+    { headers: authHeaders() },
+  );
+  return data;
+}
+
+export async function updateHotelFacility(
+  hotelId: number,
+  facilityId: number,
+  payload: Partial<UpsertHotelFacilityPayload>,
+): Promise<HotelFacilityRecord> {
+  const { data } = await api.patch<HotelFacilityRecord>(
+    `/hotels/me/${hotelId}/facilities/${facilityId}`,
+    payload,
+    { headers: authHeaders() },
+  );
+  return data;
+}
+
+export async function deleteHotelFacility(hotelId: number, facilityId: number) {
+  const { data } = await api.delete<{ deleted: boolean; facilityId: number }>(
+    `/hotels/me/${hotelId}/facilities/${facilityId}`,
+    { headers: authHeaders() },
+  );
+  return data;
+}
+
+export async function updateHotelAmenitiesPolicy(
+  hotelId: number,
+  payload: {
+    checkInTime?: string;
+    checkOutTime?: string;
+    refundPolicyId?: string;
+    availableAmenities?: Record<string, string[]>;
+  },
+) {
+  const { data } = await api.patch(`/hotels/me/${hotelId}/amenities-policy`, payload, {
+    headers: authHeaders(),
+  });
+  return data;
+}
+
 export async function fetchPublicHotels(params?: {
   district?: string;
   category?: string;

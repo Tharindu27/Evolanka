@@ -9,8 +9,15 @@ describe('HotelsService', () => {
       create: jest.fn(),
       findMany: jest.fn(),
       findFirst: jest.fn(),
+      update: jest.fn(),
     },
     hotelRoom: {
+      create: jest.fn(),
+      findFirst: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+    },
+    hotelFacility: {
       create: jest.fn(),
       findFirst: jest.fn(),
       update: jest.fn(),
@@ -189,6 +196,51 @@ describe('HotelsService', () => {
     prisma.hotelRoom.delete.mockResolvedValue({ roomId: 55 });
     const deleted = await service.deleteRoom(1, 10, 55);
     expect(deleted).toEqual({ deleted: true, roomId: 55 });
+  });
+
+  it('creates, updates, deletes a facility and updates amenities/policy', async () => {
+    prisma.hotel.findFirst.mockResolvedValue({ hotelId: 10 });
+    prisma.hotelFacility.create.mockResolvedValue({
+      facilityId: 7,
+      hotelId: 10,
+      name: 'Infinity Pool',
+      category: 'Pool',
+      status: 'ACTIVE',
+    });
+
+    const fac = await service.createFacility(1, 10, { name: 'Infinity Pool', category: 'Pool' });
+    expect(fac.facilityId).toBe(7);
+
+    prisma.hotelFacility.findFirst.mockResolvedValue({ facilityId: 7, hotelId: 10 });
+    prisma.hotelFacility.update.mockResolvedValue({
+      facilityId: 7,
+      status: 'MAINTENANCE',
+      maintenanceNotice: 'Cleaning',
+    });
+    const updated = await service.updateFacility(1, 10, 7, {
+      status: 'MAINTENANCE',
+      maintenanceNotice: 'Cleaning',
+    });
+    expect(updated.status).toBe('MAINTENANCE');
+
+    prisma.hotelFacility.delete.mockResolvedValue({ facilityId: 7 });
+    const removed = await service.deleteFacility(1, 10, 7);
+    expect(removed).toEqual({ deleted: true, facilityId: 7 });
+
+    prisma.hotel.update.mockResolvedValue({
+      hotelId: 10,
+      checkInTime: '15:00',
+      checkOutTime: '11:00',
+      refundPolicyId: 'refund-1-day',
+      availableAmenities: { room: ['Free Wi-Fi'] },
+    });
+    const policy = await service.updateAmenitiesPolicy(1, 10, {
+      checkInTime: '15:00',
+      checkOutTime: '11:00',
+      refundPolicyId: 'refund-1-day',
+      availableAmenities: { room: ['Free Wi-Fi'] },
+    });
+    expect(policy.checkInTime).toBe('15:00');
   });
 });
 

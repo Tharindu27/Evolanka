@@ -387,3 +387,143 @@ export class UpdateHotelRoomStatusDto {
   status: HotelRoomStatusType;
 }
 
+export const HOTEL_FACILITY_STATUSES = ['ACTIVE', 'MAINTENANCE'] as const;
+export type HotelFacilityStatusType = (typeof HOTEL_FACILITY_STATUSES)[number];
+
+export class CreateHotelFacilityDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  name: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  category: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  location?: string;
+
+  @IsOptional()
+  @IsIn(HOTEL_FACILITY_STATUSES)
+  status?: HotelFacilityStatusType;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  hours?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  metricLabel?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  metricValue?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  occupancyPercent?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  maintenanceNotice?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  imageUrl?: string;
+}
+
+export class UpdateHotelFacilityDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  category?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  location?: string;
+
+  @IsOptional()
+  @IsIn(HOTEL_FACILITY_STATUSES)
+  status?: HotelFacilityStatusType;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  hours?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  metricLabel?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  metricValue?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  occupancyPercent?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  maintenanceNotice?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  imageUrl?: string;
+}
+
+export class UpdateHotelAmenitiesPolicyDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  checkInTime?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  checkOutTime?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  refundPolicyId?: string;
+
+  @IsOptional()
+  @IsObject()
+  availableAmenities?: Record<string, string[]>;
+}
+
