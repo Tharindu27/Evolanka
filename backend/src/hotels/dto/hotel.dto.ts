@@ -527,3 +527,117 @@ export class UpdateHotelAmenitiesPolicyDto {
   availableAmenities?: Record<string, string[]>;
 }
 
+export const HOTEL_PACKAGE_STATUSES = ['ACTIVE', 'SEASONAL', 'DRAFT'] as const;
+export type HotelPackageStatusType = (typeof HOTEL_PACKAGE_STATUSES)[number];
+
+export class CreateHotelPackageDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(140)
+  name: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  duration: string;
+
+  @IsInt()
+  @Min(0)
+  priceLkr: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  priceUnit?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1500)
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  demandBadge?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isBestSeller?: boolean;
+
+  @IsOptional()
+  @IsIn(HOTEL_PACKAGE_STATUSES)
+  status?: HotelPackageStatusType;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  availableCount?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  imageUrl?: string;
+}
+
+export class UpdateHotelPackageDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(140)
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  duration?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  priceLkr?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  priceUnit?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1500)
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  demandBadge?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isBestSeller?: boolean;
+
+  @IsOptional()
+  @IsIn(HOTEL_PACKAGE_STATUSES)
+  status?: HotelPackageStatusType;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  availableCount?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tags?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  imageUrl?: string;
+}
+

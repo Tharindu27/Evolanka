@@ -23,6 +23,12 @@ describe('HotelsService', () => {
       update: jest.fn(),
       delete: jest.fn(),
     },
+    hotelPackage: {
+      create: jest.fn(),
+      findFirst: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+    },
     hotelBooking: {
       count: jest.fn(),
     },
@@ -241,6 +247,34 @@ describe('HotelsService', () => {
       availableAmenities: { room: ['Free Wi-Fi'] },
     });
     expect(policy.checkInTime).toBe('15:00');
+  });
+
+  it('creates, updates, and deletes a hotel package', async () => {
+    prisma.hotel.findFirst.mockResolvedValue({ hotelId: 10 });
+    prisma.hotelPackage.create.mockResolvedValue({
+      packageId: 3,
+      hotelId: 10,
+      name: 'Honeymoon Escape',
+      duration: '3 Nights',
+      priceLkr: 250000,
+      status: 'ACTIVE',
+    });
+
+    const created = await service.createPackage(1, 10, {
+      name: 'Honeymoon Escape',
+      duration: '3 Nights',
+      priceLkr: 250000,
+    });
+    expect(created.packageId).toBe(3);
+
+    prisma.hotelPackage.findFirst.mockResolvedValue({ packageId: 3, hotelId: 10 });
+    prisma.hotelPackage.update.mockResolvedValue({ packageId: 3, status: 'SEASONAL' });
+    const updated = await service.updatePackage(1, 10, 3, { status: 'SEASONAL' });
+    expect(updated.status).toBe('SEASONAL');
+
+    prisma.hotelPackage.delete.mockResolvedValue({ packageId: 3 });
+    const removed = await service.deletePackage(1, 10, 3);
+    expect(removed).toEqual({ deleted: true, packageId: 3 });
   });
 });
 

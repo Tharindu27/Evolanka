@@ -413,6 +413,87 @@ export async function updateHotelAmenitiesPolicy(
   return data;
 }
 
+export type HotelPackageStatus = 'ACTIVE' | 'SEASONAL' | 'DRAFT';
+
+export type HotelPackageRecord = {
+  packageId: number;
+  hotelId: number;
+  name: string;
+  duration: string;
+  priceLkr: number;
+  priceUnit: string;
+  description: string | null;
+  demandBadge: string | null;
+  isBestSeller: boolean;
+  status: HotelPackageStatus;
+  availableCount: string | null;
+  tags: string[];
+  imageUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type HotelPackagesResponse = {
+  hotelId: number;
+  hotelName: string;
+  fallbackImage: string | null;
+  packages: HotelPackageRecord[];
+};
+
+export type UpsertHotelPackagePayload = {
+  name: string;
+  duration: string;
+  priceLkr: number;
+  priceUnit?: string;
+  description?: string;
+  demandBadge?: string;
+  isBestSeller?: boolean;
+  status?: HotelPackageStatus;
+  availableCount?: string;
+  tags?: string[];
+  imageUrl?: string;
+};
+
+export async function fetchHotelPackages(hotelId: number): Promise<HotelPackagesResponse> {
+  const { data } = await api.get<HotelPackagesResponse>(`/hotels/me/${hotelId}/packages`, {
+    headers: authHeaders(),
+  });
+  return data;
+}
+
+export async function createHotelPackage(
+  hotelId: number,
+  payload: UpsertHotelPackagePayload,
+): Promise<HotelPackageRecord> {
+  const { data } = await api.post<HotelPackageRecord>(
+    `/hotels/me/${hotelId}/packages`,
+    payload,
+    { headers: authHeaders() },
+  );
+  return data;
+}
+
+export async function updateHotelPackage(
+  hotelId: number,
+  packageId: number,
+  payload: Partial<UpsertHotelPackagePayload>,
+): Promise<HotelPackageRecord> {
+  const { data } = await api.patch<HotelPackageRecord>(
+    `/hotels/me/${hotelId}/packages/${packageId}`,
+    payload,
+    { headers: authHeaders() },
+  );
+  return data;
+}
+
+export async function deleteHotelPackage(hotelId: number, packageId: number) {
+  const { data } = await api.delete<{ deleted: boolean; packageId: number }>(
+    `/hotels/me/${hotelId}/packages/${packageId}`,
+    { headers: authHeaders() },
+  );
+  return data;
+}
+
 export async function fetchPublicHotels(params?: {
   district?: string;
   category?: string;

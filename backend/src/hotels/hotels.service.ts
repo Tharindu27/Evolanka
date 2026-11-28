@@ -7,10 +7,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PUBLIC_FOLDER, StorageService } from '../storage/storage.service';
 import {
   CreateHotelFacilityDto,
+  CreateHotelPackageDto,
   CreateHotelRoomDto,
   HotelInputDto,
   UpdateHotelAmenitiesPolicyDto,
   UpdateHotelFacilityDto,
+  UpdateHotelPackageDto,
   UpdateHotelRoomDto,
   type HotelRoomStatusType,
 } from './dto/hotel.dto';
@@ -568,6 +570,91 @@ export class HotelsService {
     });
 
     return updated;
+  }
+
+  async listPackages(providerId: number, hotelId: number) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      include: {
+        photos: { orderBy: { position: 'asc' }, take: 1 },
+        packages: { orderBy: { packageId: 'asc' } },
+      },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    return {
+      hotelId: hotel.hotelId,
+      hotelName: hotel.name,
+      fallbackImage: hotel.photos[0]?.url ?? null,
+      packages: hotel.packages,
+    };
+  }
+
+  async createPackage(providerId: number, hotelId: number, dto: CreateHotelPackageDto) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    return this.prisma.hotelPackage.create({
+      data: {
+        hotelId,
+        name: dto.name.trim(),
+        duration: dto.duration.trim(),
+        priceLkr: dto.priceLkr,
+        priceUnit: clean(dto.priceUnit) ?? 'net / package',
+        description: clean(dto.description),
+        demandBadge: clean(dto.demandBadge),
+        isBestSeller: Boolean(dto.isBestSeller),
+        status: dto.status ?? 'ACTIVE',
+        availableCount: clean(dto.availableCount),
+        tags: dto.tags ?? [],
+        imageUrl: clean(dto.imageUrl),
+      },
+    });
+  }
+
+  async updatePackage(providerId: number, hotelId: number, packageId: number, dto: UpdateHotelPackageDto) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const existing = await this.prisma.hotelPackage.findFirst({ where: { packageId, hotelId } });
+    if (!existing) throw new NotFoundException('Package not found');
+
+    return this.prisma.hotelPackage.update({
+      where: { packageId },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.duration !== undefined ? { duration: dto.duration.trim() } : {}),
+        ...(dto.priceLkr !== undefined ? { priceLkr: dto.priceLkr } : {}),
+        ...(dto.priceUnit !== undefined ? { priceUnit: clean(dto.priceUnit) ?? 'net / package' } : {}),
+        ...(dto.description !== undefined ? { description: clean(dto.description) } : {}),
+        ...(dto.demandBadge !== undefined ? { demandBadge: clean(dto.demandBadge) } : {}),
+        ...(dto.isBestSeller !== undefined ? { isBestSeller: dto.isBestSeller } : {}),
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+        ...(dto.availableCount !== undefined ? { availableCount: clean(dto.availableCount) } : {}),
+        ...(dto.tags !== undefined ? { tags: dto.tags } : {}),
+        ...(dto.imageUrl !== undefined ? { imageUrl: clean(dto.imageUrl) } : {}),
+      },
+    });
+  }
+
+  async deletePackage(providerId: number, hotelId: number, packageId: number) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const existing = await this.prisma.hotelPackage.findFirst({ where: { packageId, hotelId } });
+    if (!existing) throw new NotFoundException('Package not found');
+
+    await this.prisma.hotelPackage.delete({ where: { packageId } });
+    return { deleted: true, packageId };
   }
 
   async listPublic(filters?: { district?: string; category?: string; search?: string }) {

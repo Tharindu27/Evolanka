@@ -17,11 +17,13 @@ import {
 import { JwtAuthGuard, type AuthRequest } from '../common/guards/jwt-auth.guard';
 import {
   CreateHotelFacilityDto,
+  CreateHotelPackageDto,
   CreateHotelRoomDto,
   SubmitHotelDto,
   UpdateHotelAmenitiesPolicyDto,
   UpdateHotelBookingStatusDto,
   UpdateHotelFacilityDto,
+  UpdateHotelPackageDto,
   UpdateHotelRoomDto,
   UpdateHotelRoomStatusDto,
 } from './dto/hotel.dto';
@@ -158,6 +160,39 @@ export class HotelsController {
     @Body() dto: UpdateHotelAmenitiesPolicyDto,
   ) {
     return this.hotels.updateAmenitiesPolicy(providerId(req), hotelId, dto);
+  }
+
+  @Get('me/:hotelId/packages')
+  listPackages(@Req() req: AuthRequest, @Param('hotelId', ParseIntPipe) hotelId: number) {
+    return this.hotels.listPackages(providerId(req), hotelId);
+  }
+
+  @Post('me/:hotelId/packages')
+  createPackage(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Body() dto: CreateHotelPackageDto,
+  ) {
+    return this.hotels.createPackage(providerId(req), hotelId, dto);
+  }
+
+  @Patch('me/:hotelId/packages/:packageId')
+  updatePackage(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Param('packageId', ParseIntPipe) packageId: number,
+    @Body() dto: UpdateHotelPackageDto,
+  ) {
+    return this.hotels.updatePackage(providerId(req), hotelId, packageId, dto);
+  }
+
+  @Delete('me/:hotelId/packages/:packageId')
+  deletePackage(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Param('packageId', ParseIntPipe) packageId: number,
+  ) {
+    return this.hotels.deletePackage(providerId(req), hotelId, packageId);
   }
 }
 
