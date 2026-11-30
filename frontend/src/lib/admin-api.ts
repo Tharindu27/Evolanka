@@ -44,7 +44,7 @@ export const takeAdminLoginNotice = () => {
   return message ?? '';
 };
 
-const adminApi = axios.create({
+export const adminApi = axios.create({
   baseURL: api.defaults.baseURL,
   headers: { 'Content-Type': 'application/json' },
 });

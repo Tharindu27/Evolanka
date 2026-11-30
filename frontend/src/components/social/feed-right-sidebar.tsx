@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 
 import { rentalProviders } from '@/data/rentals';
-import { feedPosts } from '@/data/social-feed-data';
+import type { FeedPost } from '@/data/social-feed-data';
 import { tourGuides } from '@/data/tour-guides';
 import { fetchPlaces, type Place } from '@/lib/places';
 
@@ -42,7 +42,7 @@ function getFeaturedProviders(): FeaturedProvider[] {
   return [...guides, ...rentals];
 }
 
-export default function FeedRightSidebar() {
+export default function FeedRightSidebar({ posts }: { posts: FeedPost[] }) {
   const [places, setPlaces] = useState<Place[]>([]);
 
   useEffect(() => {
@@ -59,14 +59,15 @@ export default function FeedRightSidebar() {
 
   const trending = useMemo(() => {
     const stats = new Map<string, { name: string; posts: number; likes: number }>();
-    feedPosts.forEach((post) => {
+    posts.forEach((post) => {
+      if (!post.location) return;
       const entry = stats.get(post.location) ?? { name: post.location, posts: 0, likes: 0 };
       entry.posts += 1;
       entry.likes += post.likes;
       stats.set(post.location, entry);
     });
     return [...stats.values()].sort((a, b) => b.posts - a.posts || b.likes - a.likes).slice(0, 4);
-  }, []);
+  }, [posts]);
 
   const placeHref = (name: string) => {
     const needle = normalize(name);
@@ -83,6 +84,7 @@ export default function FeedRightSidebar() {
     <aside className="hidden lg:sticky lg:top-24 lg:block lg:max-h-[calc(100vh-7rem)] lg:space-y-5 lg:self-start lg:overflow-y-auto lg:pl-1 [scrollbar-width:none]">
       <section className={cardClass}>
         <h2 className={headingClass}>Trending Destinations</h2>
+        {trending.length === 0 ? <p className="mt-3 text-xs text-[#6d7280]">Destinations will show up here once people start posting.</p> : null}
         <ol className="mt-3 space-y-1">
           {trending.map((item, index) => (
             <li key={item.name}>

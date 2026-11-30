@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import ActionButton from "../shared/ActionButton";
 import Panel from "../shared/Panel";
 import { inputClass } from "../shared/utils";
@@ -20,6 +21,7 @@ const sectionClass = "rounded-2xl border border-outline-variant bg-surface-conta
 
 export default function AddLocationForm() {
   const { addLocation } = useAdminData();
+  const router = useRouter();
   const [name, setName] = useState("");
   const [province, setProvince] = useState("");
   const [district, setDistrict] = useState("");
@@ -105,11 +107,7 @@ export default function AddLocationForm() {
         },
         photos.map((photo) => photo.file),
       );
-      setMessage({ tone: "ok", text: `${name.trim()} was added and approved.` });
-      setName(""); setProvince(""); setDistrict(""); setNearestTown(""); setSelectedCategories([]);
-      setDescription(""); setHighlightInput(""); setHighlights([]); setBestTime(""); setOpeningDays("");
-      setLocalAdultPrice(""); setLocalChildPrice(""); setForeignAdultPrice(""); setForeignChildPrice("");
-      setAddress(""); setLatitude(""); setLongitude(""); setTips(""); setPhotos([]);
+      router.push("/dashboard/admin/locations");
     } catch (error) {
       setMessage({ tone: "error", text: getErrorMessage(error) });
     } finally {

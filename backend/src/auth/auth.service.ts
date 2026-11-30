@@ -29,11 +29,19 @@ export type AuthUser = {
 export type AuthProfile = AuthUser & {
   mobileNumber: string;
   profilePicture: string | null;
-  gender?: string;
-  country?: string;
+  coverPicture: string | null;
+  bio: string | null;
+  // YYYY-MM-DD
+  dateOfBirth: string | null;
+  nativeLanguage: string | null;
+  createdAt: string;
+  gender?: string | null;
+  country?: string | null;
   passportNumber?: string | null;
   nic?: string | null;
 };
+
+const dateOnly = (date: Date | null) => (date ? date.toISOString().slice(0, 10) : null);
 
 const SALT_ROUNDS = 10;
 // Used to keep login timing similar when the email is unknown.
@@ -153,6 +161,11 @@ export class AuthService {
         role,
         mobileNumber: tourist.mobileNumber,
         profilePicture: tourist.profilePicture,
+        coverPicture: tourist.coverPicture,
+        bio: tourist.bio,
+        dateOfBirth: dateOnly(tourist.dateOfBirth),
+        nativeLanguage: tourist.nativeLanguage,
+        createdAt: tourist.createdAt.toISOString(),
         gender: tourist.gender,
         country: tourist.country,
         passportNumber: tourist.passportNumber,
@@ -169,6 +182,13 @@ export class AuthService {
       role,
       mobileNumber: provider.mobileNumber,
       profilePicture: provider.profilePicture,
+      coverPicture: provider.coverPicture,
+      bio: provider.bio,
+      dateOfBirth: dateOnly(provider.dateOfBirth),
+      nativeLanguage: provider.nativeLanguage,
+      createdAt: provider.createdAt.toISOString(),
+      gender: provider.gender,
+      country: provider.country,
     };
   }
 

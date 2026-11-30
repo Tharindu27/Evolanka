@@ -7,10 +7,11 @@ interface ModalProps {
   subtitle?: string;
   onClose: () => void;
   footer?: React.ReactNode;
+  wide?: boolean;
   children: React.ReactNode;
 }
 
-export default function Modal({ title, subtitle, onClose, footer, children }: ModalProps) {
+export default function Modal({ title, subtitle, onClose, footer, wide = false, children }: ModalProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -31,7 +32,7 @@ export default function Modal({ title, subtitle, onClose, footer, children }: Mo
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-[24px] border border-outline-variant bg-surface-container-lowest shadow-[0_30px_80px_rgba(0,26,67,0.3)]"
+        className={`relative flex max-h-[88vh] w-full ${wide ? "max-w-3xl" : "max-w-xl"} flex-col overflow-hidden rounded-[24px] border border-outline-variant bg-surface-container-lowest shadow-[0_30px_80px_rgba(0,26,67,0.3)]`}
       >
         <header className="flex items-start justify-between gap-4 border-b border-outline-variant px-6 py-4">
           <div>

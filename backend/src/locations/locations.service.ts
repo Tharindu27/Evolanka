@@ -185,14 +185,14 @@ export class LocationsService {
     return this.decisionResult(id, false);
   }
 
-  // Undoes an approval: the location leaves the live list and waits for a fresh decision.
+  // Undoes an approval or a rejection: the location goes back to Pending and waits for a fresh decision.
   async revise(id: number) {
-    await this.transition(id, LocationStatus.APPROVED, {
-      status: LocationStatus.PENDING,
-      rejectionReason: null,
-      reviewedAt: null,
-      reviewedById: null,
+    const data = { status: LocationStatus.PENDING, rejectionReason: null, reviewedAt: null, reviewedById: null };
+    const { count } = await this.prisma.location.updateMany({
+      where: { locationId: id, status: { in: [LocationStatus.APPROVED, LocationStatus.REJECTED] } },
+      data,
     });
+    if (count === 0) await this.transition(id, LocationStatus.APPROVED, data);
     return { location: await this.getView(id) };
   }
 

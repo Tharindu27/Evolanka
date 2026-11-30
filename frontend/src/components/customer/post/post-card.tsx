@@ -3,14 +3,20 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { PostItem } from '@/data/customer-post-data';
+import PostComments from '@/components/social/post-comments';
+import { getErrorMessage, type AuthRole } from '@/lib/api';
 
 import PostCaption from './post-caption';
 
 type PostCardProps = {
   post: PostItem;
   authorName: string;
+  role: AuthRole;
   onEdit: (post: PostItem) => void;
-  onDelete: (post: PostItem) => void;
+  onDelete: (post: PostItem) => void | Promise<void>;
+  onToggleLike: (post: PostItem) => void;
+  onToggleSave: (post: PostItem) => void;
+  onCommentCount: (postId: string, count: number) => void;
 };
 
 const iconProps = {
@@ -23,15 +29,40 @@ const iconProps = {
   'aria-hidden': true,
 };
 
-export default function PostCard({ post, authorName, onEdit, onDelete }: PostCardProps) {
-  const initiallyLiked = post.likes > 0;
-  const [liked, setLiked] = useState(initiallyLiked);
-  const [saved, setSaved] = useState(false);
+export default function PostCard({ post, authorName, role, onEdit, onDelete, onToggleLike, onToggleSave, onCommentCount }: PostCardProps) {
+  const liked = !!post.liked;
+  const saved = !!post.saved;
   const [slide, setSlide] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [notice, setNotice] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
-  const likeCount = post.likes - (initiallyLiked ? 1 : 0) + (liked ? 1 : 0);
+  const likeCount = post.likes;
+  const isLive = !post.status || post.status === 'ACTIVE';
+
+  const confirmDelete = async () => {
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await onDelete(post);
+    } catch (error) {
+      setDeleteError(getErrorMessage(error));
+      setDeleting(false);
+    }
+  };
+
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/social-feed`);
+      setNotice('Link copied to clipboard');
+    } catch {
+      setNotice('Could not copy the link');
+    }
+    window.setTimeout(() => setNotice(''), 2500);
+  };
 
   useEffect(() => {
     if (!menuOpen && !confirmOpen) return;
@@ -72,6 +103,12 @@ export default function PostCard({ post, authorName, onEdit, onDelete }: PostCar
             <div className="flex items-center gap-2 text-sm">
               <span className="font-bold text-[#001a43]">{authorName}</span>
               <span className="text-xs text-[#6d7280]">&middot; {post.postedAgo}</span>
+              {post.status === 'HIDDEN' ? (
+                <span className="rounded-full bg-[#fff1e6] px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#c2410c]">Hidden by moderators</span>
+              ) : null}
+              {post.status === 'REMOVED' ? (
+                <span className="rounded-full bg-[#fff1f1] px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#c4161c]">Removed by moderators</span>
+              ) : null}
             </div>
             {post.location ? (
               <div className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-[#0d4abe]">
@@ -106,6 +143,7 @@ export default function PostCard({ post, authorName, onEdit, onDelete }: PostCar
               role="menu"
               className="absolute right-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-xl border border-[#dfe4f2] bg-white py-1 shadow-[0_18px_40px_rgba(0,26,67,0.16)]"
             >
+              {isLive ? (
               <button
                 type="button"
                 role="menuitem"
@@ -120,6 +158,7 @@ export default function PostCard({ post, authorName, onEdit, onDelete }: PostCar
                 </svg>
                 Edit Post
               </button>
+              ) : null}
               <button
                 type="button"
                 role="menuitem"
@@ -149,6 +188,7 @@ export default function PostCard({ post, authorName, onEdit, onDelete }: PostCar
           <div role="alertdialog" aria-modal="true" className="w-full max-w-sm rounded-[22px] bg-white p-6 shadow-[0_30px_80px_rgba(0,26,67,0.35)]">
             <h3 className="text-lg font-black tracking-[-0.03em] text-[#001a43]">Delete this post?</h3>
             <p className="mt-2 text-sm text-[#566277]">This post will be removed from your profile. This action cannot be undone.</p>
+            {deleteError ? <p className="mt-3 text-xs font-semibold text-[#c4161c]">{deleteError}</p> : null}
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
@@ -159,14 +199,21 @@ export default function PostCard({ post, authorName, onEdit, onDelete }: PostCar
               </button>
               <button
                 type="button"
-                onClick={() => onDelete(post)}
-                className="rounded-xl bg-[#c4161c] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#a31217]"
+                onClick={confirmDelete}
+                disabled={deleting}
+                className="rounded-xl bg-[#c4161c] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#a31217] disabled:opacity-60"
               >
-                Delete
+                {deleting ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </div>
         </div>
+      ) : null}
+
+      {post.moderationReason && !isLive ? (
+        <p className="border-t border-[#fde2e2] bg-[#fff5f5] px-5 py-2.5 text-xs font-semibold text-[#c4161c]">
+          This post is not visible to others. Reason: {post.moderationReason}
+        </p>
       ) : null}
 
       <div className="border-y border-[#eef2f9] px-5 py-3 text-sm text-[#2b3347]">
@@ -235,7 +282,7 @@ export default function PostCard({ post, authorName, onEdit, onDelete }: PostCar
         <div className="flex items-center gap-6">
           <button
             type="button"
-            onClick={() => setLiked((value) => !value)}
+            onClick={() => onToggleLike(post)}
             aria-pressed={liked}
             className="inline-flex items-center gap-2 font-medium transition hover:text-[#001a43]"
           >
@@ -245,14 +292,19 @@ export default function PostCard({ post, authorName, onEdit, onDelete }: PostCar
             <span className="font-bold text-[#001a43]">{likeCount}</span> Likes
           </button>
 
-          <span className="inline-flex items-center gap-2 font-medium">
+          <button
+            type="button"
+            onClick={() => setCommentsOpen((open) => !open)}
+            aria-expanded={commentsOpen}
+            className="inline-flex items-center gap-2 font-medium transition hover:text-[#001a43]"
+          >
             <svg {...iconProps}>
               <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.7A8 8 0 1 1 21 12Z" />
             </svg>
             <span className="font-bold text-[#001a43]">{post.comments}</span> Comments
-          </span>
+          </button>
 
-          <button type="button" className="inline-flex items-center gap-2 font-medium transition hover:text-[#001a43]">
+          <button type="button" onClick={share} className="inline-flex items-center gap-2 font-medium transition hover:text-[#001a43]">
             <svg {...iconProps}>
               <circle cx="18" cy="5" r="2.5" />
               <circle cx="6" cy="12" r="2.5" />
@@ -265,7 +317,7 @@ export default function PostCard({ post, authorName, onEdit, onDelete }: PostCar
 
         <button
           type="button"
-          onClick={() => setSaved((value) => !value)}
+          onClick={() => onToggleSave(post)}
           aria-pressed={saved}
           aria-label={saved ? 'Remove bookmark' : 'Bookmark post'}
           className="text-[#4f586e] transition hover:text-[#001a43]"
@@ -275,6 +327,10 @@ export default function PostCard({ post, authorName, onEdit, onDelete }: PostCar
           </svg>
         </button>
       </footer>
+
+      {notice ? <p className="px-5 pb-3 text-xs font-semibold text-[#0d4abe]" role="status">{notice}</p> : null}
+
+      {commentsOpen ? <PostComments postId={post.id} role={role} onCountChange={(value) => onCommentCount(post.id, value)} /> : null}
     </article>
   );
 }

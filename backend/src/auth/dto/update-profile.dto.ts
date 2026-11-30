@@ -13,9 +13,23 @@ export class UpdateProviderProfileDto {
   @Matches(/\S/, { message: 'mobileNumber must not be empty' })
   @MaxLength(20)
   mobileNumber?: string;
-}
 
-export class UpdateTouristProfileDto extends UpdateProviderProfileDto {
+  // An empty string clears the value.
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  bio?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^(\d{4}-\d{2}-\d{2})?$/, { message: 'dateOfBirth must be a YYYY-MM-DD date' })
+  dateOfBirth?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  nativeLanguage?: string;
+
   @IsOptional()
   @IsString()
   @Matches(/\S/, { message: 'gender must not be empty' })
@@ -27,7 +41,9 @@ export class UpdateTouristProfileDto extends UpdateProviderProfileDto {
   @Matches(/\S/, { message: 'country must not be empty' })
   @MaxLength(100)
   country?: string;
+}
 
+export class UpdateTouristProfileDto extends UpdateProviderProfileDto {
   // An empty string clears the value.
   @IsOptional()
   @IsString()

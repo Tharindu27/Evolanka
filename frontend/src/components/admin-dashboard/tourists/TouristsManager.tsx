@@ -1,75 +1,78 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import ActionButton from "../shared/ActionButton";
 import Panel from "../shared/Panel";
-import SearchInput from "../shared/SearchInput";
 import StatusBadge from "../shared/StatusBadge";
+import StatCards from "../shared/StatCards";
 import TableShell from "../shared/TableShell";
-import Tabs from "../shared/Tabs";
 import { formatDate } from "../shared/utils";
 import TouristDetailsModal from "./TouristDetailsModal";
 import { tourists as initialTourists } from "@/data/admin-data/tourists";
 import type { TouristStatus } from "@/data/admin-data/types";
 
-type Tab = "all" | TouristStatus;
+const selectClass = "rounded-xl border border-outline-variant bg-surface-container px-3 py-2 text-xs font-semibold text-on-surface outline-none focus:border-primary";
+const inputClass = "rounded-xl border border-outline-variant bg-surface-container px-3 py-2 text-xs text-on-surface outline-none placeholder:text-on-surface-variant focus:border-primary";
 
 export default function TouristsManager() {
   const [tourists, setTourists] = useState(initialTourists);
-  const [tab, setTab] = useState<Tab>("all");
-  const [query, setQuery] = useState("");
+  const [nameFilter, setNameFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const setStatus = (id: string, status: TouristStatus) =>
     setTourists((items) => items.map((item) => (item.id === id ? { ...item, status } : item)));
   const count = (status: TouristStatus) => tourists.filter((item) => item.status === status).length;
 
-  const rows = tourists
-    .filter((item) => tab === "all" || item.status === tab)
-    .filter((item) => `${item.name} ${item.email} ${item.country}`.toLowerCase().includes(query.toLowerCase()));
+  const rows = useMemo(() => tourists.filter((item) => {
+    const matchesName = `${item.name} ${item.email}`.toLowerCase().includes(nameFilter.trim().toLowerCase());
+    const matchesStatus = statusFilter === "All" || item.status === statusFilter;
+    return matchesName && matchesStatus;
+  }), [tourists, nameFilter, statusFilter]);
   const selected = tourists.find((item) => item.id === selectedId) ?? null;
 
   return (
-    <>
-      <Panel
-        title="Tourist Accounts"
-        subtitle="Everyone who registered with Google, Apple or email"
-        action={<SearchInput value={query} onChange={setQuery} placeholder="Search tourists" />}
-      >
-        <div className="border-b border-outline-variant px-5 py-3 sm:px-6">
-          <Tabs<Tab>
-            value={tab}
-            onChange={setTab}
-            tabs={[
-              { id: "all", label: "All", count: tourists.length },
-              { id: "Active", label: "Active", count: count("Active") },
-              { id: "Restricted", label: "Restricted", count: count("Restricted") },
-              { id: "Banned", label: "Banned", count: count("Banned") },
-            ]}
-          />
+    <div className="space-y-6">
+      <StatCards
+        label="Tourist summary"
+        items={[
+          { label: "Total tourists", value: tourists.length, note: "All registered travellers", icon: "groups", tone: "blue" },
+          { label: "Banned tourists", value: count("Banned"), note: "Blocked from the platform", icon: "block", tone: "red" },
+        ]}
+      />
+      <Panel title="Tourists" subtitle={`${rows.length} tourists match the selected filters`}>
+        <div className="grid gap-3 border-b border-outline-variant p-4 sm:grid-cols-2">
+          <label className="space-y-1 text-[11px] font-bold text-on-surface-variant">
+            Tourist name
+            <input aria-label="Filter by tourist name" value={nameFilter} onChange={(event) => setNameFilter(event.target.value)} placeholder="Search tourist or email" className={`w-full ${inputClass}`} />
+          </label>
+          <label className="space-y-1 text-[11px] font-bold text-on-surface-variant">
+            Status
+            <select aria-label="Filter tourists by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className={`w-full ${selectClass}`}>
+              <option>All</option><option>Active</option><option>Restricted</option><option>Banned</option>
+            </select>
+          </label>
         </div>
-        <TableShell headers={["Tourist", "Signed up with", "Joined", "Bookings", "Status", "Actions"]} isEmpty={rows.length === 0} empty="No tourists match.">
+        <TableShell headers={["Tourist name", "Email", "Joined", "Status", "Action"]} isEmpty={rows.length === 0} empty="No tourists match these filters.">
           {rows.map((tourist) => (
             <tr key={tourist.id}>
-              <td>
-                <p className="font-bold text-on-surface">{tourist.name}</p>
-                <p className="mt-0.5 text-[11px]">{tourist.email} · {tourist.country}</p>
-              </td>
-              <td>{tourist.signupMethod}</td>
+              <td><p className="font-bold text-on-surface">{tourist.name}</p><p className="mt-0.5 text-[11px]">{tourist.id}</p></td>
+              <td className="text-on-surface">{tourist.email}</td>
               <td>{formatDate(tourist.joinedOn)}</td>
-              <td className="font-bold text-on-surface">{tourist.bookings.length}</td>
               <td><StatusBadge status={tourist.status} /></td>
               <td>
                 <div className="flex flex-wrap gap-2">
-                  <ActionButton variant="muted" onClick={() => setSelectedId(tourist.id)}>History</ActionButton>
-                  {tourist.status === "Active" ? (
-                    <>
-                      <ActionButton variant="gold" onClick={() => setStatus(tourist.id, "Restricted")}>Restrict</ActionButton>
-                      <ActionButton variant="danger" onClick={() => setStatus(tourist.id, "Banned")}>Ban</ActionButton>
-                    </>
+                  {tourist.status === "Restricted" ? (
+                    <ActionButton variant="gold" onClick={() => setStatus(tourist.id, "Active")}>Unrestrict</ActionButton>
                   ) : (
-                    <ActionButton onClick={() => setStatus(tourist.id, "Active")}>Restore</ActionButton>
+                    <ActionButton variant="muted" onClick={() => setStatus(tourist.id, "Restricted")}>Restrict</ActionButton>
                   )}
+                  {tourist.status === "Banned" ? (
+                    <ActionButton variant="gold" onClick={() => setStatus(tourist.id, "Active")}>Unban</ActionButton>
+                  ) : (
+                    <ActionButton variant="danger" onClick={() => setStatus(tourist.id, "Banned")}>Ban</ActionButton>
+                  )}
+                  <ActionButton onClick={() => setSelectedId(tourist.id)}>History</ActionButton>
                 </div>
               </td>
             </tr>
@@ -78,6 +81,6 @@ export default function TouristsManager() {
       </Panel>
 
       {selected ? <TouristDetailsModal key={selected.id} tourist={selected} onClose={() => setSelectedId(null)} /> : null}
-    </>
+    </div>
   );
 }

@@ -8,12 +8,14 @@ import {
   postVisibilityOptions,
   type PostDraft,
 } from '@/data/customer-post-data';
+import { getErrorMessage } from '@/lib/api';
+import { MAX_MEDIA_BYTES, MAX_POST_MEDIA } from '@/lib/social-api';
 
 type AddPostModalProps = {
   initialDraft: PostDraft;
   mode?: 'create' | 'edit';
   onClose: () => void;
-  onPublish: (draft: PostDraft) => void;
+  onPublish: (draft: PostDraft) => void | Promise<void>;
   onSaveDraft?: (draft: PostDraft) => void;
 };
 
@@ -40,6 +42,8 @@ export default function AddPostModal({ initialDraft, mode = 'create', onClose, o
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
   const [customTag, setCustomTag] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -83,15 +87,45 @@ export default function AddPostModal({ initialDraft, mode = 'create', onClose, o
 
   const onFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
-    const media = files.map((file) => ({
-      id: `${file.name}-${file.lastModified}-${Math.random().toString(36).slice(2, 7)}`,
-      type: file.type.startsWith('video/') ? ('video' as const) : ('image' as const),
-      url: URL.createObjectURL(file),
-      name: file.name,
-    }));
-
-    setDraft((current) => ({ ...current, media: [...current.media, ...media] }));
     event.target.value = '';
+    if (files.length === 0) return;
+
+    let videos = draft.media.filter((item) => item.type === 'video').length;
+    let total = draft.media.length;
+    const accepted: PostDraft['media'] = [];
+    let problem = '';
+
+    for (const file of files) {
+      const isVideo = file.type.startsWith('video/');
+      if (total >= MAX_POST_MEDIA) problem = `A post can have at most ${MAX_POST_MEDIA} photos or videos.`;
+      else if (file.size > MAX_MEDIA_BYTES) problem = `${file.name} is larger than ${MAX_MEDIA_BYTES / 1024 / 1024} MB.`;
+      else if (isVideo && videos >= 1) problem = 'A post can include only one video.';
+      else {
+        if (isVideo) videos += 1;
+        total += 1;
+        accepted.push({
+          id: `${file.name}-${file.lastModified}-${Math.random().toString(36).slice(2, 7)}`,
+          type: isVideo ? 'video' : 'image',
+          url: URL.createObjectURL(file),
+          name: file.name,
+          file,
+        });
+      }
+    }
+
+    setError(problem);
+    if (accepted.length) setDraft((current) => ({ ...current, media: [...current.media, ...accepted] }));
+  };
+
+  const submit = async () => {
+    setSubmitting(true);
+    setError('');
+    try {
+      await onPublish(draft);
+    } catch (failure) {
+      setError(getErrorMessage(failure));
+      setSubmitting(false);
+    }
   };
 
   const toggleTag = (tag: string) =>
@@ -215,8 +249,8 @@ export default function AddPostModal({ initialDraft, mode = 'create', onClose, o
                 <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
               </svg>
               <span className="text-sm font-semibold text-[#001a43]">Upload photos or videos</span>
-              <span className="text-xs text-[#6d7280]">Select several photos to publish them as a carousel</span>
-              <input type="file" accept="image/*,video/*" multiple onChange={onFiles} className="sr-only" />
+              <span className="text-xs text-[#6d7280]">Up to 10 files, one video, 50 MB each. Several photos are published as a carousel.</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" multiple onChange={onFiles} className="sr-only" />
             </label>
 
             {draft.media.length > 0 ? (
@@ -335,6 +369,12 @@ export default function AddPostModal({ initialDraft, mode = 'create', onClose, o
           </section>
         </div>
 
+        {error ? (
+          <p role="alert" className="border-t border-[#fde2e2] bg-[#fff5f5] px-6 py-2.5 text-xs font-semibold text-[#c4161c]">
+            {error}
+          </p>
+        ) : null}
+
         <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-[#eef2f9] bg-[#f8fbff] px-6 py-4">
           <button
             type="button"
@@ -355,11 +395,11 @@ export default function AddPostModal({ initialDraft, mode = 'create', onClose, o
           ) : null}
           <button
             type="button"
-            disabled={!canPublish}
-            onClick={() => onPublish(draft)}
+            disabled={!canPublish || submitting}
+            onClick={submit}
             className="btn-primary rounded-xl px-6 py-2.5 text-sm font-semibold shadow-[0_12px_25px_rgba(13,74,190,0.28)] transition disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isEdit ? 'Save Changes' : 'Publish'}
+            {submitting ? (isEdit ? 'Saving...' : 'Publishing...') : isEdit ? 'Save Changes' : 'Publish'}
           </button>
         </footer>
       </div>

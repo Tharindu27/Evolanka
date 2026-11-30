@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import ActionButton from "../shared/ActionButton";
 import Panel from "../shared/Panel";
+import StatCards from "../shared/StatCards";
 import StatusBadge from "../shared/StatusBadge";
 import TableShell from "../shared/TableShell";
 import { useAdminData } from "../AdminDataProvider";
@@ -36,6 +37,14 @@ export default function ProvidersManager() {
   }
 
   return (
+    <div className="space-y-6">
+    <StatCards
+      label="Provider summary"
+      items={[
+        { label: "Total providers", value: providers.length, note: "Hotels, guides, rentals and taxis", icon: "storefront", tone: "gold" },
+        { label: "Banned providers", value: providers.filter((item) => item.status === "Banned").length, note: "Blocked from the platform", icon: "block", tone: "red" },
+      ]}
+    />
     <Panel title="Service Providers" subtitle={`${rows.length} providers match the selected filters`}>
       <div className="grid gap-3 border-b border-outline-variant p-4 sm:grid-cols-3">
         <label className="space-y-1 text-[11px] font-bold text-on-surface-variant">
@@ -84,5 +93,6 @@ export default function ProvidersManager() {
         })}
       </TableShell>
     </Panel>
+    </div>
   );
 }

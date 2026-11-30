@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { genderOptions, type PostPersonalDetails } from '@/data/customer-post-data';
+import { getErrorMessage } from '@/lib/api';
 
 type EditBioModalProps = {
   initialBio: string;
   initialInfo: PostPersonalDetails;
   onClose: () => void;
-  onSave: (bio: string, info: PostPersonalDetails) => void;
+  // Rejects with the failure; the dialog shows it and stays open.
+  onSave: (bio: string, info: PostPersonalDetails) => Promise<void>;
 };
 
 const MAX_LENGTH = 300;
@@ -29,6 +31,8 @@ function Field({ label, error, children }: { label: string; error?: string; chil
 export default function EditBioModal({ initialBio, initialInfo, onClose, onSave }: EditBioModalProps) {
   const [bio, setBio] = useState(initialBio);
   const [info, setInfo] = useState<PostPersonalDetails>(initialInfo);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -49,8 +53,9 @@ export default function EditBioModal({ initialBio, initialInfo, onClose, onSave 
   const errors = {
     email: /^\S+@\S+\.\S+$/.test(info.email.trim()) ? '' : 'Enter a valid email address.',
     contact: /^\+?[0-9][0-9\s-]{6,17}$/.test(info.contact.trim()) ? '' : 'Enter a valid phone number.',
-    dob: info.dob && new Date(info.dob) <= new Date() ? '' : 'Select a valid date of birth.',
-    country: info.country.trim() ? '' : 'Country is required.',
+    dob: !info.dob || new Date(info.dob) <= new Date() ? '' : 'Date of birth cannot be in the future.',
+    // Providers have no country on file, so it is only required once one is set.
+    country: info.country.trim() || !initialInfo.country ? '' : 'Country is required.',
   };
   const valid = Object.values(errors).every((message) => !message);
   const unchanged = bio.trim() === initialBio.trim() && JSON.stringify(info) === JSON.stringify(initialInfo);
@@ -66,17 +71,23 @@ export default function EditBioModal({ initialBio, initialInfo, onClose, onSave 
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-bio-title"
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
-          if (!valid) return;
+          if (!valid || saving) return;
 
-          onSave(bio.trim(), {
-            ...info,
-            email: info.email.trim(),
-            contact: info.contact.trim(),
-            country: info.country.trim(),
-            nativeLanguage: info.nativeLanguage.trim(),
-          });
+          setSaving(true);
+          setSaveError('');
+          try {
+            await onSave(bio.trim(), {
+              ...info,
+              contact: info.contact.trim(),
+              country: info.country.trim(),
+              nativeLanguage: info.nativeLanguage.trim(),
+            });
+          } catch (failure) {
+            setSaveError(getErrorMessage(failure));
+            setSaving(false);
+          }
         }}
         className="flex max-h-[92vh] w-full max-w-[620px] flex-col overflow-hidden rounded-[22px] bg-white shadow-[0_30px_80px_rgba(0,26,67,0.35)]"
       >
@@ -107,13 +118,14 @@ export default function EditBioModal({ initialBio, initialInfo, onClose, onSave 
               <input type="date" value={info.dob} onChange={(event) => setField('dob', event.target.value)} className={fieldClass} />
             </Field>
             <Field label="Email" error={errors.email}>
-              <input type="email" value={info.email} onChange={(event) => setField('email', event.target.value)} className={fieldClass} />
+              <input type="email" value={info.email} readOnly className={`${fieldClass} cursor-not-allowed bg-[#f4f6fb] text-[#6d7280]`} />
             </Field>
             <Field label="Contact" error={errors.contact}>
               <input type="tel" value={info.contact} onChange={(event) => setField('contact', event.target.value)} className={fieldClass} />
             </Field>
             <Field label="Gender">
               <select value={info.gender} onChange={(event) => setField('gender', event.target.value)} className={fieldClass}>
+                {initialInfo.gender ? null : <option value="">Not set</option>}
                 {genderOptions.map((option) => (
                   <option key={option} value={option}>
                     {option}
@@ -128,6 +140,11 @@ export default function EditBioModal({ initialBio, initialInfo, onClose, onSave 
               <input value={info.nativeLanguage} onChange={(event) => setField('nativeLanguage', event.target.value)} className={fieldClass} />
             </Field>
           </div>
+          {saveError ? (
+            <p role="alert" className="mt-4 rounded-xl border border-[#f4c7c7] bg-[#fff5f5] px-4 py-2.5 text-xs font-semibold text-[#c4161c]">
+              {saveError}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex justify-end gap-3 border-t border-[#eef2f9] bg-[#f8fbff] px-6 py-4">
@@ -140,10 +157,10 @@ export default function EditBioModal({ initialBio, initialInfo, onClose, onSave 
           </button>
           <button
             type="submit"
-            disabled={unchanged || !valid}
+            disabled={unchanged || !valid || saving}
             className="btn-primary rounded-xl px-6 py-2.5 text-sm font-semibold shadow-[0_12px_25px_rgba(13,74,190,0.28)] transition disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Save
+            {saving ? 'Saving...' : 'Save'}
           </button>
         </div>
       </form>

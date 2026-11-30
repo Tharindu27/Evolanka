@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import ActionButton from "../shared/ActionButton";
 import Panel from "../shared/Panel";
 import SearchInput from "../shared/SearchInput";
+import StatCards from "../shared/StatCards";
 import StatusBadge from "../shared/StatusBadge";
 import TableShell from "../shared/TableShell";
 import { useAdminData } from "../AdminDataProvider";
@@ -45,7 +46,19 @@ export default function ListingsManager() {
     }
   };
 
+  const countStatus = (status: ListingStatus) => listings.filter((item) => item.status === status).length;
+
   return (
+    <div className="space-y-6">
+    <StatCards
+      label="Listing summary"
+      items={[
+        { label: "Total listings", value: listings.length, note: "All submitted listings", icon: "inventory_2", tone: "blue" },
+        { label: "Active listings", value: countStatus("Active"), note: "Live on the marketplace", icon: "check_circle", tone: "emerald" },
+        { label: "Pending listings", value: countStatus("Pending"), note: "Waiting for approval", icon: "pending_actions", tone: "gold" },
+        { label: "Banned listings", value: countStatus("Banned"), note: "Removed by admin", icon: "block", tone: "red" },
+      ]}
+    />
     <Panel
       title="Listing Moderation"
       subtitle={`${featuredCount} listings are featured on the home page`}
@@ -106,5 +119,6 @@ export default function ListingsManager() {
         />
       ) : null}
     </Panel>
+    </div>
   );
 }

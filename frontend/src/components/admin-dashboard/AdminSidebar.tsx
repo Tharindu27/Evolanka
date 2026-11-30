@@ -16,6 +16,7 @@ const navItems = [
   { id: "bookings", label: "Bookings", icon: "calendar_month" },
   { id: "payments", label: "Payments & Commission", icon: "payments" },
   { id: "reviews", label: "Reviews & Support", icon: "rate_review" },
+  { id: "social-media", label: "Social Media", icon: "forum" },
   { id: "locations", label: "Locations", icon: "location_on", badge: "locations" },
   { id: "settings", label: "Admins & Settings", icon: "settings" },
 ] as const;

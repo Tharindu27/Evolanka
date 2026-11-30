@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpCode,
@@ -26,6 +27,14 @@ import { ProfileService } from './profile.service';
 
 const PICTURE_MAX_BYTES = 5 * 1024 * 1024;
 const PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+const imageUpload = (label: string) => ({
+  limits: { fileSize: PICTURE_MAX_BYTES, files: 1 },
+  fileFilter: (_req: unknown, file: Express.Multer.File, callback: (error: Error | null, accept: boolean) => void) =>
+    PICTURE_TYPES.includes(file.mimetype)
+      ? callback(null, true)
+      : callback(new BadRequestException(`${label} must be a JPG, PNG or WebP image`), false),
+});
 
 const requireRole = (req: AuthRequest, role: AuthRole) => {
   if (req.user.role !== role) throw new ForbiddenException(`This action is only available to ${role} accounts`);
@@ -103,16 +112,29 @@ export class AuthController {
   @HttpCode(200)
   @UseGuards(JwtAuthGuard, ThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: PICTURE_MAX_BYTES, files: 1 },
-      fileFilter: (_req, file, callback) =>
-        PICTURE_TYPES.includes(file.mimetype)
-          ? callback(null, true)
-          : callback(new BadRequestException('Profile picture must be a JPG, PNG or WebP image'), false),
-    }),
-  )
+  @UseInterceptors(FileInterceptor('file', imageUpload('Profile picture')))
   uploadPicture(@Req() req: AuthRequest, @UploadedFile() file?: Express.Multer.File) {
     return this.profileService.setPicture(req.user.id, req.user.role, file);
+  }
+
+  @Delete('profile/picture')
+  @UseGuards(JwtAuthGuard)
+  removePicture(@Req() req: AuthRequest) {
+    return this.profileService.removePicture(req.user.id, req.user.role);
+  }
+
+  @Post('profile/cover')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseInterceptors(FileInterceptor('file', imageUpload('Cover picture')))
+  uploadCover(@Req() req: AuthRequest, @UploadedFile() file?: Express.Multer.File) {
+    return this.profileService.setCover(req.user.id, req.user.role, file);
+  }
+
+  @Delete('profile/cover')
+  @UseGuards(JwtAuthGuard)
+  removeCover(@Req() req: AuthRequest) {
+    return this.profileService.removeCover(req.user.id, req.user.role);
   }
 }

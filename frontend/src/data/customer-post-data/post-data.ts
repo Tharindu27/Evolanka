@@ -23,6 +23,12 @@ export type PostItem = {
   visibility?: PostVisibility;
   likes: number;
   comments: number;
+  liked?: boolean;
+  saved?: boolean;
+  status?: 'ACTIVE' | 'HIDDEN' | 'REMOVED';
+  moderationReason?: string;
+  // Photos and videos already stored on the server, used when editing.
+  media?: { id: number; type: 'image' | 'video'; url: string }[];
 };
 
 export type PostDraftMedia = {
@@ -30,6 +36,9 @@ export type PostDraftMedia = {
   type: 'image' | 'video';
   url: string;
   name: string;
+  // Set for new uploads; existing media instead carries the id it has on the server.
+  file?: File;
+  serverId?: number;
 };
 
 export type PostDraft = {
@@ -118,36 +127,3 @@ export const postProfile: PostProfile = {
     { label: 'Expeditions', value: '12', highlight: true },
   ],
 };
-
-export const postItems: PostItem[] = [
-  {
-    id: 'post-1',
-    kind: 'Photos',
-    postedAgo: '2 days ago',
-    location: 'Sigiriya Lion Rock Fortress',
-    caption: 'Sunrise climb to Pidurangala with an incredible view of Sigiriya Rock Fortress. Best morning ever in the Central Province!',
-    image: '/images/landing-page/sigiriya.png',
-    likes: 245,
-    comments: 42,
-  },
-  {
-    id: 'post-2',
-    kind: 'Photos',
-    postedAgo: '1 week ago',
-    location: 'Mirissa Beach & Coconut Tree Hill',
-    caption: "Golden hour at Mirissa. Coconut trees swaying, calm turquoise waters. Sri Lanka's south coast is pure magic.",
-    image: '/images/landing-page/mirissabeach.png',
-    likes: 512,
-    comments: 76,
-  },
-  {
-    id: 'post-3',
-    kind: 'Travel Logs',
-    postedAgo: '3 weeks ago',
-    location: 'Galle Dutch Fort',
-    caption: 'Walking along the ancient ramparts of Galle Fort as dusk sets in. Colonial history meets the Indian Ocean.',
-    image: '/images/landing-page/gallefort.png',
-    likes: 380,
-    comments: 29,
-  },
-];

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Panel from "../shared/Panel";
 import SearchInput from "../shared/SearchInput";
+import StatCards from "../shared/StatCards";
 import StatusBadge from "../shared/StatusBadge";
 import TableShell from "../shared/TableShell";
 import Tabs from "../shared/Tabs";
@@ -24,6 +25,18 @@ export default function BookingsTable() {
     .filter((item) => `${item.id} ${item.tourist} ${item.provider} ${item.service}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
+    <div className="space-y-6">
+    <StatCards
+      label="Booking summary"
+      items={[
+        { label: "Total bookings", value: bookings.length, note: "All reservations", icon: "calendar_month", tone: "blue" },
+        { label: "Pending bookings", value: count("Pending"), note: "Awaiting provider response", icon: "pending_actions", tone: "gold" },
+        { label: "Confirmed bookings", value: count("Confirmed"), note: "Upcoming reservations", icon: "event_available", tone: "navy" },
+        { label: "Completed bookings", value: count("Completed"), note: "Successfully finished", icon: "task_alt", tone: "emerald" },
+        { label: "Cancelled bookings", value: count("Cancelled"), note: "Cancelled by tourist or provider", icon: "event_busy", tone: "red" },
+        { label: "Refunded bookings", value: count("Refunded"), note: "Money returned to tourist", icon: "currency_exchange", tone: "slate" },
+      ]}
+    />
     <Panel
       title="All Bookings"
       subtitle="Track every reservation by status"
@@ -58,5 +71,6 @@ export default function BookingsTable() {
         ))}
       </TableShell>
     </Panel>
+    </div>
   );
 }

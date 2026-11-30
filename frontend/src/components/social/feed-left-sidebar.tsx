@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 
-import { postItems } from '@/data/customer-post-data';
 import type { AuthUser } from '@/lib/api';
 import { getInitials } from '@/lib/initials';
 import { useAuthUser } from '@/lib/use-auth-user';
@@ -59,7 +58,7 @@ function MiniAvatar({ user }: { user: AuthUser }) {
   );
 }
 
-function MiniProfileCard({ savedCount }: { savedCount: number }) {
+function MiniProfileCard({ savedCount, postCount }: { savedCount: number; postCount: number }) {
   const tourist = useAuthUser('tourist');
   const provider = useAuthUser('provider');
   const user = tourist.user ?? provider.user;
@@ -104,7 +103,7 @@ function MiniProfileCard({ savedCount }: { savedCount: number }) {
 
         <dl className="mt-4 grid grid-cols-2 divide-x divide-[#e6ecf7] rounded-2xl bg-[#f6f9ff] py-3 text-center">
           <div>
-            <dd className="text-lg font-black text-[#001a43]">{postItems.length}</dd>
+            <dd className="text-lg font-black text-[#001a43]">{postCount}</dd>
             <dt className="text-[0.68rem] font-semibold uppercase tracking-[0.1em] text-[#6d7280]">Posts</dt>
           </div>
           <div>
@@ -124,12 +123,13 @@ type FeedLeftSidebarProps = {
   activeTag: string | null;
   onTagChange: (tag: string | null) => void;
   tagCounts: Record<string, number>;
+  myPostCount: number;
 };
 
-export default function FeedLeftSidebar({ filter, onFilterChange, counts, activeTag, onTagChange, tagCounts }: FeedLeftSidebarProps) {
+export default function FeedLeftSidebar({ filter, onFilterChange, counts, activeTag, onTagChange, tagCounts, myPostCount }: FeedLeftSidebarProps) {
   return (
     <aside className="hidden lg:sticky lg:top-24 lg:block lg:max-h-[calc(100vh-7rem)] lg:space-y-5 lg:self-start lg:overflow-y-auto lg:pr-1 [scrollbar-width:none]">
-      <MiniProfileCard savedCount={counts.saved} />
+      <MiniProfileCard savedCount={counts.saved} postCount={myPostCount} />
 
       <nav aria-label="Feed filters" className="rounded-[1.5rem] border border-[#dde6f4] bg-white p-3 shadow-[0_18px_40px_rgba(15,23,42,0.05)]">
         <h2 className="px-3 pb-2 pt-1 text-[0.7rem] font-black uppercase tracking-[0.14em] text-[#6d7280]">Feed</h2>

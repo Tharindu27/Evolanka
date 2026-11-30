@@ -24,8 +24,14 @@ type AuthResponse = { token: string; user: AuthUser };
 export type AuthProfile = AuthUser & {
   mobileNumber: string;
   profilePicture: string | null;
-  gender?: string;
-  country?: string;
+  coverPicture?: string | null;
+  bio?: string | null;
+  // YYYY-MM-DD
+  dateOfBirth?: string | null;
+  nativeLanguage?: string | null;
+  createdAt?: string;
+  gender?: string | null;
+  country?: string | null;
   passportNumber?: string | null;
   nic?: string | null;
 };
@@ -138,6 +144,10 @@ export type ProfileUpdate = Partial<{
   country: string;
   passportNumber: string;
   nic: string;
+  // An empty string clears bio, dateOfBirth and nativeLanguage.
+  bio: string;
+  dateOfBirth: string;
+  nativeLanguage: string;
 }>;
 
 export const updateProfile = async (role: AuthRole, input: ProfileUpdate) => {
@@ -149,12 +159,25 @@ export const updateProfile = async (role: AuthRole, input: ProfileUpdate) => {
 };
 
 // The backend stores the image on Cloudinary and saves its URL as the profile picture.
-export const uploadProfilePicture = async (role: AuthRole, file: File) => {
+const uploadImage = async (role: AuthRole, path: 'picture' | 'cover', file: File) => {
   const body = new FormData();
   body.append('file', file);
-  const { data } = await api.post<AuthProfile>('/auth/profile/picture', body, {
+  const { data } = await api.post<AuthProfile>(`/auth/profile/${path}`, body, {
     headers: { Authorization: `Bearer ${getToken(role)}`, 'Content-Type': 'multipart/form-data' },
   });
   syncStoredUser(role, data);
   return data;
 };
+
+const removeImage = async (role: AuthRole, path: 'picture' | 'cover') => {
+  const { data } = await api.delete<AuthProfile>(`/auth/profile/${path}`, {
+    headers: { Authorization: `Bearer ${getToken(role)}` },
+  });
+  syncStoredUser(role, data);
+  return data;
+};
+
+export const uploadProfilePicture = (role: AuthRole, file: File) => uploadImage(role, 'picture', file);
+export const uploadCoverPicture = (role: AuthRole, file: File) => uploadImage(role, 'cover', file);
+export const removeProfilePicture = (role: AuthRole) => removeImage(role, 'picture');
+export const removeCoverPicture = (role: AuthRole) => removeImage(role, 'cover');
