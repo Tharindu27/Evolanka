@@ -1,11 +1,20 @@
 import Footer from '@/components/common/footer';
 import GuideBookingCard from '@/components/guides/guide-booking-card';
 import Navbar from '@/components/common/navbar';
-import { guideHeroImage } from '@/data/tour-guides';
+import { provinces } from '@/data/location-data/location-taxonomy';
 import { fetchPublicTourGuide } from '@/lib/guides-api';
 import axios from 'axios';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+
+const regionFallbackImage = '/images/landing-page/sigiriya.png';
+
+// Regions are district names, so each card shows the photo of the province that district belongs to.
+function regionImage(region: string) {
+  const needle = region.trim().toLowerCase();
+  const province = provinces.find((item) => item.districts.some((district) => district.toLowerCase() === needle));
+  return province?.image ?? regionFallbackImage;
+}
 
 async function loadGuide(guideId: string) {
   if (!/^\d+$/.test(guideId)) return null;
@@ -25,6 +34,7 @@ export default async function TourGuideProfilePage({ params }: PageProps<'/tour-
     notFound();
   }
 
+  const heroImage = regionImage(guide.regions[0] ?? guide.district);
   const specialities = Array.from(new Set([...guide.expertise, ...guide.skills]));
   const vehicle = guide.vehicle;
   const vehicleName = vehicle ? [vehicle.model, vehicle.type].filter(Boolean).join(' · ') || 'Guide vehicle' : '';
@@ -42,7 +52,7 @@ export default async function TourGuideProfilePage({ params }: PageProps<'/tour-
       <Navbar />
       <main className="mx-auto max-w-[1240px] px-4 pb-24 pt-28 sm:px-6 md:px-8">
         <section className="guide-profile-hero">
-          <div className="guide-profile-hero-image" style={{ backgroundImage: `url("${guideHeroImage}")` }} />
+          <div className="guide-profile-hero-image" style={{ backgroundImage: `url("${heroImage}")` }} />
           <div className="guide-profile-hero-overlay" />
           <div className="relative flex min-h-[inherit] flex-col justify-between gap-10 p-6 sm:p-10">
             <Link href="/tour-guides" className="btn-back self-start">
@@ -125,7 +135,7 @@ export default async function TourGuideProfilePage({ params }: PageProps<'/tour-
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   {guide.regions.map((region) => (
                     <div key={region} className="guide-region-card">
-                      <div className="guide-region-image" style={{ backgroundImage: `url("${guideHeroImage}")` }} />
+                      <div className="guide-region-image" style={{ backgroundImage: `url("${regionImage(region)}")` }} />
                       <span className="guide-region-name">{region}</span>
                     </div>
                   ))}
