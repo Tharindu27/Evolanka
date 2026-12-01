@@ -26,6 +26,8 @@ model Tourist {
   updatedAt      DateTime   @updatedAt
   locations      Location[]
   posts          Post[]
+  guideBookings  GuideBooking[]
+  guideReviews   GuideReview[]
 }
 
 model Provider {
@@ -228,10 +230,72 @@ model TourGuide {
   submittedAt DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  provider  Provider            @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
-  documents TourGuideDocument[]
+  provider     Provider            @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+  documents    TourGuideDocument[]
+  bookings     GuideBooking[]
+  blockedDates GuideBlockedDate[]
+  reviews      GuideReview[]
 
   @@index([status])
+}
+
+enum GuideBookingStatus {
+  PENDING
+  CONFIRMED
+  DECLINED
+  CANCELLED
+  COMPLETED
+}
+
+// Dates are stored as YYYY-MM-DD strings so a booking day never shifts with time zones.
+model GuideBooking {
+  bookingId   Int                @id @default(autoincrement())
+  reference   String             @unique
+  tourGuideId Int
+  touristId   Int
+  startDate   String
+  endDate     String
+  days        Int
+  guests      Int
+  totalAmount Int?
+  notes       String?
+  status      GuideBookingStatus @default(PENDING)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  tourGuide TourGuide    @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
+  tourist   Tourist      @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  review    GuideReview?
+
+  @@index([tourGuideId, status])
+  @@index([touristId])
+}
+
+model GuideBlockedDate {
+  tourGuideId Int
+  date        String
+
+  tourGuide TourGuide @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
+
+  @@id([tourGuideId, date])
+}
+
+model GuideReview {
+  reviewId    Int       @id @default(autoincrement())
+  bookingId   Int       @unique
+  tourGuideId Int
+  touristId   Int
+  rating      Int
+  comment     String
+  reply       String?
+  repliedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  booking   GuideBooking @relation(fields: [bookingId], references: [bookingId], onDelete: Cascade)
+  tourGuide TourGuide    @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
+  tourist   Tourist      @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+
+  @@index([tourGuideId])
 }
 
 model TourGuideDocument {

@@ -5,6 +5,7 @@ import { validate } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { PRIVATE_FOLDER, PUBLIC_FOLDER, StorageService } from '../storage/storage.service';
+import { GuideBookingsService } from './guide-bookings.service';
 import { TourGuideInputDto, UpdateTourGuideDto } from './dto/tour-guide.dto';
 
 export const DOCUMENT_TYPES = ['photo', 'id', 'license'] as const;
@@ -23,6 +24,7 @@ export class TourGuidesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly bookings: GuideBookingsService,
   ) {}
 
   async submit(providerId: number, raw: string, files: TourGuideFiles) {
@@ -169,7 +171,8 @@ export class TourGuidesService {
       include: { documents: { where: { type: 'photo' } } },
       orderBy: { submittedAt: 'desc' },
     });
-    return guides.map((guide) => this.publicView(guide));
+    const ratings = await this.bookings.ratings(guides.map((guide) => guide.tourGuideId));
+    return guides.map((guide) => this.publicView(guide, ratings.get(guide.tourGuideId)));
   }
 
   async getPublic(id: number) {
@@ -178,7 +181,8 @@ export class TourGuidesService {
       include: { documents: { where: { type: 'photo' } } },
     });
     if (!guide) throw new NotFoundException('Tour guide not found');
-    return this.publicView(guide);
+    const ratings = await this.bookings.ratings([id]);
+    return this.publicView(guide, ratings.get(id));
   }
 
   async listForAdmin() {
@@ -307,7 +311,7 @@ export class TourGuidesService {
   }
 
   // What visitors may see: no ID, bank, emergency contact or address details.
-  private publicView(guide: GuideWithDocuments) {
+  private publicView(guide: GuideWithDocuments, summary = { rating: 0, reviews: 0 }) {
     return {
       id: guide.tourGuideId,
       name: guide.fullName,
@@ -339,8 +343,8 @@ export class TourGuidesService {
             fuelIncluded: guide.fuelIncluded,
           }
         : null,
-      rating: 0,
-      reviews: 0,
+      rating: summary.rating,
+      reviews: summary.reviews,
     };
   }
 }

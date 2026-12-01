@@ -604,6 +604,44 @@ body {
   cursor: not-allowed;
 }
 
+.tour-guide-calendar-day.is-booked:disabled {
+  background: #fdecec;
+  color: #b3443f;
+  text-decoration: line-through;
+}
+
+.tour-guide-calendar-day.is-in-range:not(:disabled) {
+  background: #dfe8fb;
+}
+
+.guide-booking-error {
+  border-radius: 0.75rem;
+  background: #fdecec;
+  color: #8f2a26;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 0.625rem 0.75rem;
+}
+
+.guide-booking-legend {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  color: #78839a;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.guide-booking-legend i {
+  display: inline-block;
+  height: 0.625rem;
+  width: 0.625rem;
+  margin-right: 0.3rem;
+  border-radius: 9999px;
+  background: #fdecec;
+  border: 1px solid #b3443f;
+}
+
 .tour-guide-calendar-day[aria-pressed="true"] {
   background: #001a43;
   color: #ffffff;

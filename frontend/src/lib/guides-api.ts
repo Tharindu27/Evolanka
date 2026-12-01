@@ -186,3 +186,114 @@ export const uploadTourGuideDocument = async (type: GuideDocumentType, file: Fil
 export const fetchPublicTourGuides = async () => (await api.get<PublicTourGuide[]>('/public/tour-guides')).data;
 
 export const fetchPublicTourGuide = async (id: string) => (await api.get<PublicTourGuide>(`/public/tour-guides/${id}`)).data;
+
+export type GuideBookingStatus = 'PENDING' | 'CONFIRMED' | 'DECLINED' | 'CANCELLED' | 'COMPLETED';
+
+export type GuideBookingInput = { guideId: number; startDate: string; days: number; guests: number; notes?: string };
+
+export type TouristGuideBooking = {
+  id: number;
+  reference: string;
+  status: GuideBookingStatus;
+  startDate: string;
+  endDate: string;
+  days: number;
+  guests: number;
+  totalAmount: number | null;
+  notes: string | null;
+  guide: { id: number; name: string; location: string; photoUrl: string | null };
+  review: { rating: number; comment: string } | null;
+};
+
+export type GuideBooking = {
+  id: number;
+  reference: string;
+  status: GuideBookingStatus;
+  startDate: string;
+  endDate: string;
+  days: number;
+  guests: number;
+  totalAmount: number | null;
+  notes: string | null;
+  createdAt: string;
+  location: string;
+  traveler: { name: string; country: string; email: string | null; phone: string | null };
+  review: { rating: number; comment: string } | null;
+};
+
+export type GuideReviewItem = {
+  id: number;
+  rating: number;
+  comment: string;
+  reply: string | null;
+  createdAt: string;
+  traveler: string;
+  reference: string;
+  startDate: string;
+  days: number;
+};
+
+export type GuideActivity = {
+  bookings: GuideBooking[];
+  blockedDates: string[];
+  reviews: GuideReviewItem[];
+  rating: { average: number; count: number };
+  earnings: {
+    thisMonth: number;
+    lastMonth: number;
+    changePercent: number | null;
+    completedTours: number;
+    paidTotal: number;
+    upcomingTotal: number;
+    monthly: { month: string; total: number }[];
+  };
+};
+
+export type PublicGuideReview = {
+  id: number;
+  rating: number;
+  comment: string;
+  reply: string | null;
+  createdAt: string;
+  traveler: string;
+  country: string;
+};
+
+export const fetchGuideUnavailableDates = async (guideId: number) =>
+  (await api.get<{ dates: string[] }>(`/public/tour-guides/${guideId}/unavailable-dates`)).data.dates;
+
+export const fetchPublicGuideReviews = async (guideId: number) =>
+  (await api.get<PublicGuideReview[]>(`/public/tour-guides/${guideId}/reviews`)).data;
+
+const touristHeaders = () => ({ Authorization: `Bearer ${getToken('tourist')}` });
+
+export const bookTourGuide = async (input: GuideBookingInput) =>
+  (await api.post<TouristGuideBooking>('/guide-bookings', input, { headers: touristHeaders() })).data;
+
+export const fetchMyGuideBookings = async () =>
+  (await api.get<TouristGuideBooking[]>('/guide-bookings/mine', { headers: touristHeaders() })).data;
+
+export const cancelMyGuideBooking = async (id: number) =>
+  (await api.patch<TouristGuideBooking[]>(`/guide-bookings/${id}/cancel`, {}, { headers: touristHeaders() })).data;
+
+export const reviewGuideBooking = async (id: number, input: { rating: number; comment: string }) =>
+  (await api.post<TouristGuideBooking[]>(`/guide-bookings/${id}/review`, input, { headers: touristHeaders() })).data;
+
+export const fetchGuideActivity = async () =>
+  (await api.get<GuideActivity>('/tour-guides/me/activity', { headers: authHeaders() })).data;
+
+export const setGuideBookingStatus = async (id: number, status: 'CONFIRMED' | 'DECLINED' | 'COMPLETED' | 'CANCELLED') =>
+  (await api.patch<GuideActivity>(`/tour-guides/me/bookings/${id}/status`, { status }, { headers: authHeaders() })).data;
+
+export const updateGuideBlockedDates = async (input: { block?: string[]; unblock?: string[] }) =>
+  (await api.put<GuideActivity>('/tour-guides/me/blocked-dates', input, { headers: authHeaders() })).data;
+
+export const replyToGuideReview = async (id: number, reply: string) =>
+  (await api.patch<GuideActivity>(`/tour-guides/me/reviews/${id}/reply`, { reply }, { headers: authHeaders() })).data;
+
+// A guide with no stated working days, or a seasonal one, takes bookings on any day.
+export const guideWorksOn = (availability: string[], date: Date) => {
+  if (availability.length === 0 || availability.includes('Seasonal')) return true;
+  const weekend = date.getDay() === 0 || date.getDay() === 6;
+  return availability.includes(weekend ? 'Weekends' : 'Weekdays');
+};

@@ -20,6 +20,7 @@ import type { Response } from 'express';
 import { AdminAuthGuard, ContentModeratorGuard } from '../admin/guards/admin-auth.guard';
 import { JwtAuthGuard, type AuthRequest } from '../common/guards/jwt-auth.guard';
 import { RejectTourGuideDto, SubmitTourGuideDto, UpdateTourGuideDto } from './dto/tour-guide.dto';
+import { GuideBookingsService } from './guide-bookings.service';
 import { tourGuideFiles } from './tour-guide-files';
 import { DOCUMENT_TYPES, TourGuidesService, type DocumentType, type TourGuideFiles } from './tour-guides.service';
 
@@ -76,7 +77,10 @@ export class TourGuidesController {
 
 @Controller('public/tour-guides')
 export class PublicTourGuidesController {
-  constructor(private readonly guides: TourGuidesService) {}
+  constructor(
+    private readonly guides: TourGuidesService,
+    private readonly bookings: GuideBookingsService,
+  ) {}
 
   @Get()
   list() {
@@ -86,6 +90,16 @@ export class PublicTourGuidesController {
   @Get(':id')
   one(@Param('id', ParseIntPipe) id: number) {
     return this.guides.getPublic(id);
+  }
+
+  @Get(':id/unavailable-dates')
+  unavailable(@Param('id', ParseIntPipe) id: number) {
+    return this.bookings.unavailableDates(id);
+  }
+
+  @Get(':id/reviews')
+  reviews(@Param('id', ParseIntPipe) id: number) {
+    return this.bookings.publicReviews(id);
   }
 }
 

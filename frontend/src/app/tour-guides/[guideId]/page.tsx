@@ -2,7 +2,7 @@ import Footer from '@/components/common/footer';
 import GuideBookingCard from '@/components/guides/guide-booking-card';
 import Navbar from '@/components/common/navbar';
 import { provinces } from '@/data/location-data/location-taxonomy';
-import { fetchPublicTourGuide } from '@/lib/guides-api';
+import { fetchPublicGuideReviews, fetchPublicTourGuide } from '@/lib/guides-api';
 import axios from 'axios';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -34,7 +34,7 @@ export default async function TourGuideProfilePage({ params }: PageProps<'/tour-
     notFound();
   }
 
-  const heroImage = regionImage(guide.regions[0] ?? guide.district);
+  const reviews = guide.reviews > 0 ? await fetchPublicGuideReviews(guide.id).catch(() => []) : [];
   const specialities = Array.from(new Set([...guide.expertise, ...guide.skills]));
   const vehicle = guide.vehicle;
   const vehicleName = vehicle ? [vehicle.model, vehicle.type].filter(Boolean).join(' · ') || 'Guide vehicle' : '';
@@ -52,7 +52,7 @@ export default async function TourGuideProfilePage({ params }: PageProps<'/tour-
       <Navbar />
       <main className="mx-auto max-w-[1240px] px-4 pb-24 pt-28 sm:px-6 md:px-8">
         <section className="guide-profile-hero">
-          <div className="guide-profile-hero-image" style={{ backgroundImage: `url("${heroImage}")` }} />
+          <div className="guide-profile-hero-image" />
           <div className="guide-profile-hero-overlay" />
           <div className="relative flex min-h-[inherit] flex-col justify-between gap-10 p-6 sm:p-10">
             <Link href="/tour-guides" className="btn-back self-start">
@@ -163,10 +163,39 @@ export default async function TourGuideProfilePage({ params }: PageProps<'/tour-
                 ) : null}
               </section>
             ) : null}
+
+            {reviews.length > 0 ? (
+              <section>
+                <h2 className="guide-section-title mb-5">Traveler reviews</h2>
+                <div className="space-y-4">
+                  {reviews.map((review) => (
+                    <article key={review.id} className="guide-panel-muted">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <strong className="text-sm font-extrabold text-[#001a43]">{review.traveler} · {review.country}</strong>
+                        <span className="text-sm font-bold text-[#b08d1f]" aria-label={`${review.rating} out of 5`}>{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</span>
+                      </div>
+                      <p className="mt-2 text-sm font-semibold leading-relaxed text-[#59637a]">“{review.comment}”</p>
+                      {review.reply ? (
+                        <p className="mt-3 border-l-4 border-[#d6dcef] pl-3 text-sm font-semibold text-[#001a43]">
+                          <span className="block text-xs font-extrabold uppercase tracking-widest text-[#78839a]">Reply from {guide.name.split(' ')[0]}</span>
+                          {review.reply}
+                        </p>
+                      ) : null}
+                    </article>
+                  ))}
+                </div>
+              </section>
+            ) : null}
           </div>
 
           <aside className="lg:col-span-4">
-            <GuideBookingCard guideName={guide.name} pricePerDay={guide.pricePerDay} />
+            <GuideBookingCard
+              guideId={guide.id}
+              guideName={guide.name}
+              pricePerDay={guide.pricePerDay}
+              availability={guide.availability}
+              advanceBookingDays={guide.advanceBookingDays}
+            />
           </aside>
         </div>
       </main>
