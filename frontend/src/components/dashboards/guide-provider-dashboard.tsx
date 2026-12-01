@@ -3,7 +3,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
-import { getTourGuide, getTourGuideProfile } from '../../data/tour-guides';
+import { getErrorMessage } from '../../lib/api';
+import type { MyTourGuide, MyTourGuideUpdate } from '../../lib/guides-api';
 
 type DashboardSection = 'dashboard' | 'bookings' | 'calendar' | 'earnings' | 'reviews' | 'profile' | 'settings';
 type IconName =
@@ -199,25 +200,39 @@ const sectionContent: Record<DashboardSection, { title: string; description: str
   },
 };
 
-function getSettingsGuideData() {
-  const guide = getTourGuide('nilu-jayawardena');
-  const profile = getTourGuideProfile('nilu-jayawardena');
-  if (!guide || !profile) {
-    throw new Error('The guide dashboard preview requires the Nilu Jayawardena sample profile.');
-  }
-  return { guide, profile };
+const statusDetails: Record<MyTourGuide['status'], { label: string; text: string }> = {
+  ACTIVE: { label: 'Active listing', text: 'Your guide profile is live and shown in your listings.' },
+  PENDING: { label: 'Pending review', text: 'Your application was received and is waiting for approval. You can still edit your profile.' },
+  REJECTED: { label: 'Application rejected', text: 'Your application was not approved. Update your details and contact support to reapply.' },
+  SUSPENDED: { label: 'Suspended', text: 'Your guide profile is currently suspended. Please contact support.' },
+};
+
+const maxLanguages = 20;
+
+function getSettingsDefaults(guide: MyTourGuide) {
+  return {
+    specialization: guide.expertise[0] ?? '',
+    languages: [...guide.languages],
+    headline: (guide.headline ?? '').slice(0, 150),
+    bio: guide.bio ?? '',
+    vehicleModel: guide.vehicleModel ?? '',
+    vehicleDetails: guide.vehicleDetails ?? '',
+    vehicleCapacity: guide.vehicleCapacity ? String(guide.vehicleCapacity) : '',
+  };
 }
 
-const { guide: settingsGuide, profile: settingsGuideProfile } = getSettingsGuideData();
-
-const settingsDefaults = {
-  specialization: settingsGuide.specializations[0] ?? 'Wildlife',
-  languages: [...settingsGuide.languages],
-  bio: settingsGuide.summary.slice(0, 150),
-  vehicleModel: settingsGuideProfile.vehicle.name,
-  vehicleDetails: settingsGuideProfile.vehicle.details,
-  vehicleCapacity: settingsGuideProfile.vehicle.features.find((feature) => /seats/i.test(feature)) ?? '',
-};
+function GuideAvatar({ url, name, size, className }: { url: string | null; name: string; size: number; className: string }) {
+  if (url) return <Image src={url} alt="" width={size} height={size} unoptimized className={className} style={{ objectFit: 'cover' }} />;
+  return (
+    <span
+      aria-hidden="true"
+      className={className}
+      style={{ display: 'inline-grid', placeItems: 'center', width: size, height: size, borderRadius: '50%', background: '#e4eaf4', color: '#001a43', fontWeight: 800, fontSize: size * 0.4 }}
+    >
+      {name.charAt(0).toUpperCase()}
+    </span>
+  );
+}
 
 const formatCurrency = (amount: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
@@ -284,8 +299,14 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   );
 }
 
-export default function GuideProviderDashboard() {
-  const [section, setSection] = useState<DashboardSection>('bookings');
+type GuideProviderDashboardProps = {
+  guide: MyTourGuide;
+  onSave: (update: MyTourGuideUpdate) => Promise<MyTourGuide>;
+};
+
+export default function GuideProviderDashboard({ guide, onSave }: GuideProviderDashboardProps) {
+  const settingsDefaults = getSettingsDefaults(guide);
+  const [section, setSection] = useState<DashboardSection>('dashboard');
   const [bookingTab, setBookingTab] = useState<'upcoming' | 'requests'>('upcoming');
   const [monthOffset, setMonthOffset] = useState(0);
   const [selectedDateKey, setSelectedDateKey] = useState('');
@@ -296,17 +317,18 @@ export default function GuideProviderDashboard() {
   const [offerModalOpen, setOfferModalOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notice, setNotice] = useState('');
-  const [profileName, setProfileName] = useState('Nilu Jayawardena');
-  const [profileLocation, setProfileLocation] = useState('Yala & Southern Parks');
+  const [profileName, setProfileName] = useState(guide.fullName);
+  const [profileLocation, setProfileLocation] = useState(guide.location);
   const [profileBio, setProfileBio] = useState(settingsDefaults.bio);
-  const [vehicleAvailable, setVehicleAvailable] = useState(true);
+  const [vehicleAvailable, setVehicleAvailable] = useState(guide.vehicleAvailable);
   const [vehicleModel, setVehicleModel] = useState(settingsDefaults.vehicleModel);
   const [vehicleDetails, setVehicleDetails] = useState(settingsDefaults.vehicleDetails);
   const [vehicleCapacity, setVehicleCapacity] = useState(settingsDefaults.vehicleCapacity);
   const [guideSpecialization, setGuideSpecialization] = useState(settingsDefaults.specialization);
   const [guideLanguages, setGuideLanguages] = useState(settingsDefaults.languages);
   const [newLanguage, setNewLanguage] = useState('');
-  const [settingsBio, setSettingsBio] = useState(settingsDefaults.bio);
+  const [settingsBio, setSettingsBio] = useState(settingsDefaults.headline);
+  const [saving, setSaving] = useState(false);
 
   const currentDateKey = useSyncExternalStore(subscribeToDateChange, getCurrentDateKey, getServerDateKey);
   const today = currentDateKey ? dateFromKey(currentDateKey) : null;
@@ -358,37 +380,56 @@ export default function GuideProviderDashboard() {
     setNotice('Offer saved in this preview only; it has not been published.');
   }
 
+  async function save(update: MyTourGuideUpdate, message: string) {
+    setSaving(true);
+    try {
+      await onSave(update);
+      setNotice(message);
+    } catch (error) {
+      setNotice(getErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice('Profile changes saved in this preview only.');
+    void save({ fullName: profileName, primaryRegion: profileLocation, bio: profileBio }, 'Your profile was saved.');
   }
 
   function handleSettingsSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice('Guide profile changes saved in this preview only.');
+    const expertise = guideSpecialization
+      ? [guideSpecialization, ...guide.expertise.filter((item) => item !== guideSpecialization)]
+      : guide.expertise;
+    void save({ headline: settingsBio, expertise, languages: guideLanguages }, 'Guide profile changes were saved.');
   }
 
   function handleVehicleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice('Vehicle details saved in this preview only.');
+    const capacity = Number.parseInt(vehicleCapacity, 10);
+    void save(
+      { vehicleModel, vehicleDetails, ...(capacity > 0 && { vehicleCapacity: capacity }) },
+      'Vehicle details were saved.',
+    );
   }
 
   function discardSettingsChanges() {
     setGuideSpecialization(settingsDefaults.specialization);
     setGuideLanguages([...settingsDefaults.languages]);
-    setSettingsBio(settingsDefaults.bio);
+    setSettingsBio(settingsDefaults.headline);
     setVehicleModel(settingsDefaults.vehicleModel);
     setVehicleDetails(settingsDefaults.vehicleDetails);
     setVehicleCapacity(settingsDefaults.vehicleCapacity);
-    setVehicleAvailable(true);
-    setNotice('Unsaved settings were reset in this preview.');
+    setVehicleAvailable(guide.vehicleAvailable);
+    setNotice('Unsaved settings were reset.');
   }
 
   function addGuideLanguage() {
     const language = newLanguage.trim();
     if (!language) return;
-    if (guideLanguages.length >= 5) {
-      setNotice('The preview supports up to five languages.');
+    if (guideLanguages.length >= maxLanguages) {
+      setNotice(`You can list up to ${maxLanguages} languages.`);
       return;
     }
     if (guideLanguages.some((currentLanguage) => currentLanguage.toLowerCase() === language.toLowerCase())) {
@@ -796,7 +837,7 @@ export default function GuideProviderDashboard() {
   function renderReviews() {
     const reviews = [
       { initials: 'JM', guest: 'James Mitchell', tour: 'Yala National Park Safari', rating: 5, ago: '2 weeks ago', text: 'A thoughtful guide with a great eye for wildlife. We learned so much and felt well looked after throughout the day.' },
-      { initials: 'ER', guest: 'Elena Rodriguez', tour: 'Ella Tea Plantation Hike', rating: 5, ago: '1 month ago', text: 'The views were incredible, and the pace was perfect. Nilu shared stories about the region that we would never have found on our own.' },
+      { initials: 'ER', guest: 'Elena Rodriguez', tour: 'Ella Tea Plantation Hike', rating: 5, ago: '1 month ago', text: `The views were incredible, and the pace was perfect. ${guide.fullName.split(' ')[0]} shared stories about the region that we would never have found on our own.` },
       { initials: 'AC', guest: 'Amelia Chen', tour: 'Kandy heritage day tour', rating: 4, ago: '2 months ago', text: 'A lovely day exploring Kandy. Clear communication and lots of interesting local recommendations.' },
     ];
     return (
@@ -822,7 +863,7 @@ export default function GuideProviderDashboard() {
 
     function renderSettings() {
       const specializationOptions = Array.from(new Set([
-        ...settingsGuide.specializations,
+        ...guide.expertise,
         'Wildlife',
         'Bird Watching',
         'Heritage Sites',
@@ -835,7 +876,8 @@ export default function GuideProviderDashboard() {
         'Airport Transfers',
         'Coastal & Beach Tours',
       ]));
-      const vehicleImage = settingsGuideProfile.vehicle.image;
+      const status = statusDetails[guide.status];
+      const vehicleFeatures = [guide.vehicleType, guide.vehicleCapacity ? `${guide.vehicleCapacity} seats` : null].filter(Boolean) as string[];
 
       return (
         <div className="guide-settings-page">
@@ -844,9 +886,9 @@ export default function GuideProviderDashboard() {
               <span className="guide-settings-status-icon"><Icon name="shield" size={26} /></span>
               <div>
                 <p className="guide-panel-eyebrow">Guide profile status</p>
-                <h2>Sample guide information</h2>
-                <p>Guide category and service details are shown from the directory preview. Provider verification is not connected.</p>
-                <span className="guide-settings-status-badge">Preview account</span>
+                <h2>{status.label}</h2>
+                <p>{status.text}</p>
+                <span className="guide-settings-status-badge">{guide.reference}</span>
               </div>
             </section>
             <section className="guide-settings-earnings-card">
@@ -861,45 +903,42 @@ export default function GuideProviderDashboard() {
             <section className="guide-panel guide-vehicle-settings">
               <div className="guide-settings-panel-heading">
                 <div><Icon name="vehicle" size={19} /><h2>Vehicle control</h2></div>
-                <span className="guide-preview-inline">Preview status</span>
               </div>
               <div className="guide-vehicle-toggle-row">
-                <div><strong>Vehicle availability</strong><small>{vehicleAvailable ? 'Shown as available in this preview' : 'Shown as unavailable in this preview'}</small></div>
+                <div><strong>Vehicle availability</strong><small>{vehicleAvailable ? 'Shown as available for bookings' : 'Shown as unavailable for bookings'}</small></div>
                 <label className="guide-toggle-switch">
                   <span className="guide-visually-hidden">Vehicle available for bookings</span>
                   <input
                     type="checkbox"
                     checked={vehicleAvailable}
+                    disabled={saving}
                     onChange={(event) => {
-                      setVehicleAvailable(event.target.checked);
-                      setNotice('Vehicle availability changed in this preview only.');
+                      const next = event.target.checked;
+                      setVehicleAvailable(next);
+                      void onSave({ vehicleAvailable: next }).then(
+                        () => setNotice('Vehicle availability was updated.'),
+                        (error) => {
+                          setVehicleAvailable(!next);
+                          setNotice(getErrorMessage(error));
+                        },
+                      );
                     }}
                   />
                   <span aria-hidden="true" />
                 </label>
               </div>
-              {vehicleImage ? (
-                <Image
-                  className="guide-vehicle-settings-image"
-                  src={vehicleImage}
-                  alt={`${settingsGuideProfile.vehicle.name} tour vehicle`}
-                  width={720}
-                  height={420}
-                />
-              ) : (
-                <div className="guide-vehicle-settings-no-image">No vehicle photo has been supplied.</div>
-              )}
+              <div className="guide-vehicle-settings-no-image">No vehicle photo has been supplied.</div>
               <form className="guide-vehicle-settings-form" onSubmit={handleVehicleSubmit}>
-                <label>Vehicle model<input value={vehicleModel} onChange={(event) => setVehicleModel(event.target.value)} required /></label>
-                <label>Vehicle details<input value={vehicleDetails} onChange={(event) => setVehicleDetails(event.target.value)} required /></label>
-                <label>Passenger capacity<input value={vehicleCapacity} onChange={(event) => setVehicleCapacity(event.target.value)} required /></label>
+                <label>Vehicle model<input value={vehicleModel} onChange={(event) => setVehicleModel(event.target.value)} /></label>
+                <label>Vehicle details<input value={vehicleDetails} onChange={(event) => setVehicleDetails(event.target.value)} /></label>
+                <label>Passenger capacity<input type="number" min={1} value={vehicleCapacity} onChange={(event) => setVehicleCapacity(event.target.value)} /></label>
                 <div className="guide-vehicle-features">
                   <span className="guide-panel-eyebrow">Vehicle features</span>
-                  <div>{settingsGuideProfile.vehicle.features.map((feature) => <span key={feature}>{feature}</span>)}</div>
+                  <div>{vehicleFeatures.length ? vehicleFeatures.map((feature) => <span key={feature}>{feature}</span>) : <small>No vehicle registered.</small>}</div>
                 </div>
-                <button className="guide-secondary-button" type="submit"><Icon name="edit" size={16} />Update vehicle specs</button>
+                <button className="guide-secondary-button" type="submit" disabled={saving}><Icon name="edit" size={16} />Update vehicle specs</button>
               </form>
-              <p className="guide-small-note">Availability and vehicle edits are local to this preview and do not affect the public listings.</p>
+              <p className="guide-small-note">Vehicle changes are saved to your guide profile.</p>
             </section>
 
             <div className="guide-settings-profile-column">
@@ -910,8 +949,8 @@ export default function GuideProviderDashboard() {
                 <form onSubmit={handleSettingsSubmit}>
                   <div className="guide-settings-fields">
                     <label>Guide category
-                      <span className="guide-locked-setting"><strong>{settingsGuide.guideType}</strong><Icon name="shield" size={16} /></span>
-                      <small>Category details come from the guide listing preview.</small>
+                      <span className="guide-locked-setting"><strong>{guide.guideLevels.join(', ') || 'Tour guide'}</strong><Icon name="shield" size={16} /></span>
+                      <small>Category was set during registration.</small>
                     </label>
                     <label>Specialization
                       <select value={guideSpecialization} onChange={(event) => setGuideSpecialization(event.target.value)}>
@@ -933,9 +972,9 @@ export default function GuideProviderDashboard() {
                     </div>
                     <div className="guide-language-add">
                       <input aria-label="Add a language" value={newLanguage} onChange={(event) => setNewLanguage(event.target.value)} placeholder="Add a language" />
-                      <button type="button" onClick={addGuideLanguage} disabled={guideLanguages.length >= 5}><Icon name="plus" size={15} />Add</button>
+                      <button type="button" onClick={addGuideLanguage} disabled={guideLanguages.length >= maxLanguages}><Icon name="plus" size={15} />Add</button>
                     </div>
-                    <small>Add up to five languages in this preview.</small>
+                    <small>Languages you can guide in.</small>
                   </div>
 
                   <label className="guide-settings-bio-label">Bio snippet
@@ -945,14 +984,14 @@ export default function GuideProviderDashboard() {
 
                   <div className="guide-settings-form-actions">
                     <button className="guide-secondary-button" type="button" onClick={discardSettingsChanges}>Discard changes</button>
-                    <button className="guide-primary-button" type="submit"><Icon name="save" size={16} />Save profile</button>
+                    <button className="guide-primary-button" type="submit"><Icon name="save" size={16} />{saving ? 'Saving…' : 'Save profile'}</button>
                   </div>
                 </form>
               </section>
 
               <section className="guide-settings-safety">
                 <span><Icon name="shield" size={20} /></span>
-                <div><strong>Data protection &amp; compliance</strong><p>Provider verification, insurance checks, and account security are not connected in this preview. No compliance status is being asserted.</p></div>
+                <div><strong>Data protection &amp; compliance</strong><p>Your ID and bank details are stored privately and are never shown on your public listing.</p></div>
               </section>
             </div>
           </div>
@@ -964,26 +1003,26 @@ export default function GuideProviderDashboard() {
     return (
       <div className="guide-profile-layout">
         <section className="guide-panel guide-profile-form-panel">
-          <div className="guide-panel-heading"><div><p className="guide-panel-eyebrow">Public information</p><h2>Your profile</h2></div><span className="guide-preview-inline">Preview account</span></div>
+          <div className="guide-panel-heading"><div><p className="guide-panel-eyebrow">Public information</p><h2>Your profile</h2></div>          <span className="guide-preview-inline">{statusDetails[guide.status].label}</span></div>
           <form className="guide-profile-form" onSubmit={handleProfileSubmit}>
             <label>Full name<input value={profileName} onChange={(event) => setProfileName(event.target.value)} required /></label>
             <label>Primary region<input value={profileLocation} onChange={(event) => setProfileLocation(event.target.value)} required /></label>
             <label>About your tours<textarea rows={5} value={profileBio} onChange={(event) => setProfileBio(event.target.value)} required /></label>
-            <div className="guide-profile-readonly"><span>Email address</span><strong>nilu.guide@example.com</strong><small>Sample account detail; sign-in is not connected.</small></div>
-            <button className="guide-primary-button" type="submit"><Icon name="check" size={17} />Save preview changes</button>
+                      <div className="guide-profile-readonly"><span>Email address</span><strong>{guide.email}</strong><small>Your sign-in email.</small></div>
+                      <button className="guide-primary-button" type="submit" disabled={saving}><Icon name="check" size={17} />{saving ? 'Saving…' : 'Save changes'}</button>
           </form>
         </section>
         <aside className="guide-profile-aside">
           <section className="guide-panel guide-profile-preview">
             <p className="guide-panel-eyebrow">Public profile preview</p>
-            <Image src="/images/guides/nilu-jayawardena.jpg" alt="Nilu Jayawardena" width={72} height={72} className="guide-profile-image" />
+            <GuideAvatar url={guide.photoUrl} name={profileName || guide.fullName} size={72} className="guide-profile-image" />
             <h2>{profileName || 'Your name'}</h2>
             <p>{profileLocation || 'Your region'}</p>
-            <span className="guide-profile-rating"><Icon name="star" size={15} />4.9 <small>· sample rating</small></span>
+            <span className="guide-profile-rating"><Icon name="star" size={15} />New <small>· no reviews yet</small></span>
             <p className="guide-profile-bio">{profileBio || 'Add a short introduction to your tours.'}</p>
-            <span className="guide-guide-type">Tour guide · sample profile</span>
+            <span className="guide-guide-type">Tour guide · {guide.reference}</span>
           </section>
-          <section className="guide-security-note"><Icon name="help" size={18} /><p><strong>Account security</strong><span>Provider authentication is not connected in this front-end preview.</span></p></section>
+          <section className="guide-security-note"><Icon name="help" size={18} /><p><strong>Account security</strong><span>Sign in with your provider email and password. Change your password from My account.</span></p></section>
         </aside>
       </div>
     );
@@ -1020,9 +1059,9 @@ export default function GuideProviderDashboard() {
           <span><strong>EVOLANKA</strong><small>Guide partner hub</small></span>
         </Link>
         <div className="guide-account-card">
-          <Image src="/images/guides/nilu-jayawardena.jpg" alt="" width={44} height={44} className="guide-account-image" />
-          <span className="guide-account-text"><strong>{profileName}</strong><small>Tour guide · preview</small></span>
-          <span className="guide-account-status" aria-label="Preview account" />
+          <GuideAvatar url={guide.photoUrl} name={guide.fullName} size={44} className="guide-account-image" />
+          <span className="guide-account-text"><strong>{profileName}</strong><small>Tour guide · {statusDetails[guide.status].label}</small></span>
+          <span className="guide-account-status" aria-label={statusDetails[guide.status].label} />
         </div>
         <nav className="guide-sidebar-nav" aria-label="Provider dashboard">
           <span className="guide-nav-section-label">WORKSPACE</span>

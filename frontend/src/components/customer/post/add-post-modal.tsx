@@ -88,6 +88,7 @@ export default function AddPostModal({ initialDraft, mode = 'create', onClose, o
       type: file.type.startsWith('video/') ? ('video' as const) : ('image' as const),
       url: URL.createObjectURL(file),
       name: file.name,
+      file,
     }));
 
     setDraft((current) => ({ ...current, media: [...current.media, ...media] }));

@@ -1,5 +1,6 @@
 'use client';
 
+import { isGuideStepComplete, useDraftField, useGuideDraft } from '@/lib/guide-draft';
 import { useState } from 'react';
 
 import GuideVerificationShell from '@/components/provider/guide/guide-verification-shell';
@@ -76,11 +77,13 @@ const toggleItem = (list: string[], item: string) =>
   list.includes(item) ? list.filter((value) => value !== item) : [...list, item];
 
 export default function GuideServicesPage() {
-  const [tourTypes, setTourTypes] = useState<string[]>(defaultTourTypes);
-  const [selectedTourTypes, setSelectedTourTypes] = useState<string[]>([]);
+  const [draft] = useGuideDraft();
+  const [storedTourTypes, setTourTypes] = useDraftField('tourTypeOptions');
+  const [selectedTourTypes, setSelectedTourTypes] = useDraftField('tourTypes');
   const [customTourType, setCustomTourType] = useState('');
-  const [selectedRegions, setSelectedRegions] = useState<string[]>([]);
-  const [customToursAvailable, setCustomToursAvailable] = useState(false);
+  const [selectedRegions, setSelectedRegions] = useDraftField('regions');
+  const [customToursAvailable, setCustomToursAvailable] = useDraftField('customToursAvailable');
+  const tourTypes = storedTourTypes ?? defaultTourTypes;
 
   const addCustomTourType = () => {
     const value = customTourType.trim();
@@ -90,14 +93,14 @@ export default function GuideServicesPage() {
     if (existing) {
       setSelectedTourTypes((prev) => (prev.includes(existing) ? prev : [...prev, existing]));
     } else {
-      setTourTypes((prev) => [...prev, value]);
+      setTourTypes([...tourTypes, value]);
       setSelectedTourTypes((prev) => [...prev, value]);
     }
     setCustomTourType('');
   };
 
   const removeTourType = (type: string) => {
-    setTourTypes((prev) => prev.filter((item) => item !== type));
+    setTourTypes(tourTypes.filter((item) => item !== type));
     setSelectedTourTypes((prev) => prev.filter((item) => item !== type));
   };
 
@@ -111,6 +114,7 @@ export default function GuideServicesPage() {
       stepTitle="Services"
       onBackHref="/provider/verification-main/guide-verification/guide-qualification"
       onNextHref="/provider/verification-main/guide-verification/guide-pricing"
+      nextDisabled={!isGuideStepComplete('guide-services', draft)}
     >
       <div className="space-y-7">
         <div>

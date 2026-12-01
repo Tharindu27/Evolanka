@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { isGuideStepComplete, useDraftField, useGuideDraft } from '@/lib/guide-draft';
 
 import GuideVerificationShell from '@/components/provider/guide/guide-verification-shell';
 
@@ -55,9 +55,10 @@ const labelClass = 'mb-2 block text-[11px] font-bold uppercase tracking-[0.2em] 
 const hintClass = 'mt-2 text-xs text-[#6c7387]';
 
 export default function GuideContactPage() {
-  const [mobile, setMobile] = useState('');
-  const [email, setEmail] = useState('');
-  const [district, setDistrict] = useState('');
+  const [draft] = useGuideDraft();
+  const [mobile, setMobile] = useDraftField('mobile');
+  const [email, setEmail] = useDraftField('email');
+  const [district, setDistrict] = useDraftField('district');
 
   return (
     <GuideVerificationShell
@@ -69,6 +70,7 @@ export default function GuideContactPage() {
       stepTitle="Contact"
       onBackHref="/provider/verification-main/guide-verification/guide-profile"
       onNextHref="/provider/verification-main/guide-verification/guide-registration"
+      nextDisabled={!isGuideStepComplete('guide-contact', draft)}
     >
       <div className="space-y-5">
         <div>

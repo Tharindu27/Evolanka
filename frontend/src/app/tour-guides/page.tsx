@@ -2,36 +2,46 @@
 
 import Footer from '@/components/common/footer';
 import Navbar from '@/components/common/navbar';
-import { tourGuides, type TourGuide } from '@/data/tour-guides';
+import { fetchPublicTourGuides, type PublicTourGuide } from '@/lib/guides-api';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
-const guideTypes = ['All Types', 'National Guide', 'Chauffeur Guide', 'Site Specialist'];
-const specializations = ['Any Speciality', 'Culture', 'Wildlife', 'Adventure', 'Food', 'History'];
-const languages = ['Any Language', 'English', 'German', 'French', 'Sinhala', 'Mandarin'];
-const districts = ['All Districts', 'Colombo', 'Kandy', 'Galle', 'Matara', 'Anuradhapura', 'Badulla'];
+const ALL_TYPES = 'All Types';
+const ANY_SPECIALITY = 'Any Speciality';
+const ANY_LANGUAGE = 'Any Language';
+const ALL_DISTRICTS = 'All Districts';
 
-function matchesGuide(guide: TourGuide, query: string, guideType: string, specialization: string, language: string, district: string) {
+const baseGuideTypes = ['National Guide', 'Chauffeur Guide', 'Site / Area Guide', 'Adventure & Trekking Guide'];
+const baseSpecializations = ['Culture', 'Wildlife', 'Adventure', 'Food', 'History'];
+const baseLanguages = ['English', 'German', 'French', 'Sinhala', 'Mandarin'];
+const baseDistricts = ['Colombo', 'Kandy', 'Galle', 'Matara', 'Anuradhapura', 'Badulla'];
+
+const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean)));
+const MAX_TAGS = 6;
+const specialities = (guide: PublicTourGuide) => unique([...guide.expertise, ...guide.skills]);
+
+function matchesGuide(guide: PublicTourGuide, query: string, guideType: string, specialization: string, language: string, district: string) {
   const searchableGuide = [
     guide.name,
-    guide.title,
+    guide.headline ?? '',
     guide.location,
-    guide.guideType,
     guide.district,
-    ...guide.specializations,
+    ...guide.guideLevels,
+    ...guide.regions,
+    ...specialities(guide),
     ...guide.languages,
   ]
     .join(' ')
     .toLowerCase();
 
-  const normalizedSpecialization = specialization === 'Culture' ? 'local culture' : specialization.toLowerCase();
+  const wanted = specialization.toLowerCase();
 
   return (
     searchableGuide.includes(query.trim().toLowerCase()) &&
-    (guideType === 'All Types' || guide.guideType === guideType) &&
-    (specialization === 'Any Speciality' || guide.specializations.some((item) => item.toLowerCase() === normalizedSpecialization)) &&
-    (language === 'Any Language' || guide.languages.includes(language)) &&
-    (district === 'All Districts' || guide.district === district)
+    (guideType === ALL_TYPES || guide.guideLevels.includes(guideType)) &&
+    (specialization === ANY_SPECIALITY || specialities(guide).some((item) => item.toLowerCase().includes(wanted))) &&
+    (language === ANY_LANGUAGE || guide.languages.includes(language)) &&
+    (district === ALL_DISTRICTS || guide.district === district)
   );
 }
 
@@ -59,24 +69,45 @@ function FilterSelect({
 }
 
 export default function TourGuidesPage() {
+  const [guides, setGuides] = useState<PublicTourGuide[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [search, setSearch] = useState('');
-  const [guideType, setGuideType] = useState(guideTypes[0]);
-  const [specialization, setSpecialization] = useState(specializations[0]);
-  const [language, setLanguage] = useState(languages[0]);
-  const [district, setDistrict] = useState(districts[0]);
+  const [guideType, setGuideType] = useState(ALL_TYPES);
+  const [specialization, setSpecialization] = useState(ANY_SPECIALITY);
+  const [language, setLanguage] = useState(ANY_LANGUAGE);
+  const [district, setDistrict] = useState(ALL_DISTRICTS);
   const [visibleCount, setVisibleCount] = useState(3);
 
+  useEffect(() => {
+    let active = true;
+    fetchPublicTourGuides()
+      .then((data) => {
+        if (!active) return;
+        setGuides(data);
+        setStatus('ready');
+      })
+      .catch(() => active && setStatus('error'));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const guideTypes = useMemo(() => [ALL_TYPES, ...unique([...baseGuideTypes, ...guides.flatMap((guide) => guide.guideLevels)])], [guides]);
+  const specializations = useMemo(() => [ANY_SPECIALITY, ...unique([...baseSpecializations, ...guides.flatMap((guide) => guide.expertise)])], [guides]);
+  const languages = useMemo(() => [ANY_LANGUAGE, ...unique([...baseLanguages, ...guides.flatMap((guide) => guide.languages)])], [guides]);
+  const districts = useMemo(() => [ALL_DISTRICTS, ...unique([...baseDistricts, ...guides.map((guide) => guide.district)])], [guides]);
+
   const filteredGuides = useMemo(
-    () => tourGuides.filter((guide) => matchesGuide(guide, search, guideType, specialization, language, district)),
-    [search, guideType, specialization, language, district],
+    () => guides.filter((guide) => matchesGuide(guide, search, guideType, specialization, language, district)),
+    [guides, search, guideType, specialization, language, district],
   );
 
   const resetFilters = () => {
     setSearch('');
-    setGuideType(guideTypes[0]);
-    setSpecialization(specializations[0]);
-    setLanguage(languages[0]);
-    setDistrict(districts[0]);
+    setGuideType(ALL_TYPES);
+    setSpecialization(ANY_SPECIALITY);
+    setLanguage(ANY_LANGUAGE);
+    setDistrict(ALL_DISTRICTS);
     setVisibleCount(3);
   };
 
@@ -141,7 +172,7 @@ export default function TourGuidesPage() {
 
           <div className="mt-5 flex flex-col gap-3 border-t border-[#dce3f1] pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm font-medium text-[#59637a]">
-              {filteredGuides.length} {filteredGuides.length === 1 ? 'guide' : 'guides'} matched your search
+              {status === 'loading' ? 'Loading guides…' : `${filteredGuides.length} ${filteredGuides.length === 1 ? 'guide' : 'guides'} matched your search`}
             </p>
             <button type="button" className="text-sm font-bold text-[#001a43] underline decoration-[#c9a227] decoration-2 underline-offset-4 hover:text-[#c9a227]" onClick={resetFilters}>
               Clear filters
@@ -160,26 +191,48 @@ export default function TourGuidesPage() {
             <p className="text-sm text-[#59637a]">Profiles curated for memorable, responsible travel.</p>
           </div>
 
-          {filteredGuides.length > 0 ? (
+          {status === 'loading' ? (
+            <p className="py-16 text-center text-[#59637a]">Loading guides…</p>
+          ) : status === 'error' ? (
+            <div className="rounded-3xl border border-dashed border-[#bdc9dd] bg-white px-6 py-16 text-center">
+              <h3 className="text-xl font-black text-[#001a43]">We couldn&apos;t load the guides.</h3>
+              <p className="mt-2 text-[#59637a]">Please check your connection and try again.</p>
+              <button type="button" onClick={() => window.location.reload()} className="btn-primary mt-6 rounded-xl px-5 py-3 text-sm font-bold">
+                Retry
+              </button>
+            </div>
+          ) : filteredGuides.length > 0 ? (
             <>
               <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
                 {filteredGuides.slice(0, visibleCount).map((guide) => (
                   <article key={guide.id} className="tour-guide-card group">
                     <div className="relative h-64 overflow-hidden">
-                      <div className="h-full w-full bg-cover bg-[position:50%_8%] transition-transform duration-500 group-hover:scale-105" style={{ backgroundImage: `url("${guide.image}")` }} />
+                      {guide.photoUrl ? (
+                        <div className="h-full w-full bg-cover bg-[position:50%_8%] transition-transform duration-500 group-hover:scale-105" style={{ backgroundImage: `url("${guide.photoUrl}")` }} />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-[#edf3ff] text-6xl font-black text-[#40506f]">{guide.name.charAt(0).toUpperCase()}</div>
+                      )}
                       <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#001a43]/70 to-transparent" />
-                      <span className="absolute left-4 top-4 rounded-full bg-[#001a43] px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white shadow-lg">
-                        {guide.guideType}
-                      </span>
+                      {guide.guideLevels[0] ? (
+                        <span className="absolute left-4 top-4 rounded-full bg-[#001a43] px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white shadow-lg">
+                          {guide.guideLevels[0]}
+                        </span>
+                      ) : null}
                     </div>
                     <div className="p-6">
                       <div className="flex items-start justify-between gap-4">
                         <div>
                           <h3 className="text-2xl font-black tracking-tight text-[#001a43]">{guide.name}</h3>
-                          <p className="mt-1 text-sm font-semibold text-[#b08d1f]">{guide.title}</p>
+                          {guide.headline ? <p className="mt-1 text-sm font-semibold text-[#b08d1f]">{guide.headline}</p> : null}
                         </div>
                         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#fff7dc] px-2.5 py-1 text-sm font-bold text-[#735600]">
-                          <span aria-hidden="true">★</span> {guide.rating.toFixed(1)}
+                          {guide.reviews > 0 ? (
+                            <>
+                              <span aria-hidden="true">★</span> {guide.rating.toFixed(1)}
+                            </>
+                          ) : (
+                            'New'
+                          )}
                         </span>
                       </div>
                       <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-[#4e5568]">
@@ -188,9 +241,9 @@ export default function TourGuidesPage() {
                         </svg>
                         {guide.location}
                       </p>
-                      <p className="mt-4 text-sm leading-relaxed text-[#59637a]">{guide.summary}</p>
+                      {guide.bio ? <p className="mt-4 line-clamp-3 text-sm leading-relaxed text-[#59637a]">{guide.bio}</p> : null}
                       <div className="mt-5 flex flex-wrap gap-2">
-                        {[...guide.languages, ...guide.specializations].map((tag) => (
+                        {unique([...guide.languages, ...specialities(guide)]).slice(0, MAX_TAGS).map((tag) => (
                           <span key={tag} className="rounded-full bg-[#edf3ff] px-3 py-1.5 text-xs font-bold text-[#40506f]">
                             {tag}
                           </span>

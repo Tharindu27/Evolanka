@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { isGuideStepComplete, useDraftField, useGuideDraft } from '@/lib/guide-draft';
 
 import GuideVerificationShell from '@/components/provider/guide/guide-verification-shell';
 
@@ -31,11 +31,12 @@ const hintClass = 'mt-2 text-xs text-[#6c7387]';
 const required = <span className="text-[#b08d1f]">*</span>;
 
 export default function GuideBankDetailsPage() {
-  const [bankName, setBankName] = useState('');
-  const [branchName, setBranchName] = useState('');
-  const [holderName, setHolderName] = useState('');
-  const [accountNumber, setAccountNumber] = useState('');
-  const [accountType, setAccountType] = useState('');
+  const [draft] = useGuideDraft();
+  const [bankName, setBankName] = useDraftField('bankName');
+  const [branchName, setBranchName] = useDraftField('bankBranch');
+  const [holderName, setHolderName] = useDraftField('accountHolder');
+  const [accountNumber, setAccountNumber] = useDraftField('accountNumber');
+  const [accountType, setAccountType] = useDraftField('accountType');
 
   return (
     <GuideVerificationShell
@@ -47,6 +48,7 @@ export default function GuideBankDetailsPage() {
       stepTitle="Bank Details"
       onBackHref="/provider/verification-main/guide-verification/emergency-conatct"
       onNextHref="/provider/verification-main/guide-verification/agreement"
+      nextDisabled={!isGuideStepComplete('guide-bank-details', draft)}
     >
       <div className="space-y-5">
         <p className="text-sm text-[#4e5568]">

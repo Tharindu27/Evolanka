@@ -91,7 +91,8 @@ export default function PostProfileHeader({ account, profile, onCoverChange, onC
                 ) : null}
               </div>
               <p className="brand-page-subtitle mt-1 text-xs">
-                {memberLabel} &middot; Registered on EVOLANKA since {profile.memberSince}
+                {memberLabel}
+                {profile.memberSince ? <> &middot; Registered on EVOLANKA since {profile.memberSince}</> : null}
               </p>
               <div className="mt-2 flex items-center gap-5 text-xs text-[#6d7280]">
                 <span>

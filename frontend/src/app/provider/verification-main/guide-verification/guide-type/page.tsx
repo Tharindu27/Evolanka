@@ -1,7 +1,7 @@
 'use client';
 
 import GuideVerificationShell from '@/components/provider/guide/guide-verification-shell';
-import { useState } from 'react';
+import { isGuideStepComplete, useDraftField, useGuideDraft } from '@/lib/guide-draft';
 
 const steps = [
   'Guide Type',
@@ -43,9 +43,10 @@ const expertiseAreasData = [
 ];
 
 export default function GuideTypePage() {
-  const [selectedGuideTypes, setSelectedGuideTypes] = useState<string[]>([]);
-  const [selectedAccountTypes, setSelectedAccountTypes] = useState<string[]>([]);
-  const [selectedExpertise, setSelectedExpertise] = useState<string[]>([]);
+  const [draft] = useGuideDraft();
+  const [selectedGuideTypes, setSelectedGuideTypes] = useDraftField('guideTypes');
+  const [selectedAccountTypes, setSelectedAccountTypes] = useDraftField('accountTypes');
+  const [selectedExpertise, setSelectedExpertise] = useDraftField('expertise');
 
   const toggleGuideType = (id: string) => {
     setSelectedGuideTypes((prev) =>
@@ -75,6 +76,7 @@ export default function GuideTypePage() {
       stepTitle="Guide Type"
       onBackHref="/provider/profile/services"
       onNextHref="/provider/verification-main/guide-verification/guide-profile"
+      nextDisabled={!isGuideStepComplete('guide-type', draft)}
     >
       <div className="space-y-6">
         <div>

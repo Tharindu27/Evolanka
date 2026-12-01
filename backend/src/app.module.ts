@@ -6,9 +6,11 @@ import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { AdminModule } from './admin/admin.module';
 import { LocationsModule } from './locations/locations.module';
+import { TourGuidesModule } from './tour-guides/tour-guides.module';
+import { PostsModule } from './posts/posts.module';
 
 @Module({
-  imports: [PrismaModule, TouristModule, AuthModule, AdminModule, LocationsModule],
+  imports: [PrismaModule, TouristModule, AuthModule, AdminModule, LocationsModule, TourGuidesModule, PostsModule],
   controllers: [AppController],
   providers: [AppService],
 })

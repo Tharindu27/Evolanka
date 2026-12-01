@@ -25,6 +25,7 @@ model Tourist {
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
   locations      Location[]
+  posts          Post[]
 }
 
 model Provider {
@@ -37,6 +38,8 @@ model Provider {
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
   locations      Location[]
+  posts          Post[]
+  tourGuide      TourGuide?
 }
 
 enum AdminRole {
@@ -134,4 +137,162 @@ model LocationPhoto {
   location Location @relation(fields: [locationId], references: [locationId], onDelete: Cascade)
 
   @@index([locationId])
+}
+
+enum TourGuideStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+// One tour guide application and public profile per provider account.
+model TourGuide {
+  tourGuideId     Int             @id @default(autoincrement())
+  providerId      Int             @unique
+  reference       String          @unique
+  status          TourGuideStatus @default(PENDING)
+  rejectionReason String?
+  reviewedAt      DateTime?
+
+  // Guide type
+  guideTypes   String[]
+  accountTypes String[]
+  expertise    String[]
+
+  // Profile
+  fullName    String
+  idNumber    String
+  dateOfBirth DateTime?
+  nationality String?
+  address     String?
+
+  // Contact
+  mobile   String
+  email    String
+  district String
+
+  // Registration
+  sltdaRegistered  Boolean @default(false)
+  licenseNumber    String?
+  guideNo          String?
+  issuingAuthority String?
+
+  // Qualifications
+  tbRegNo         String?
+  yearsExperience Int
+  guideLevels     String[]
+  languages       String[]
+  skills          String[]
+
+  // Services
+  tourTypes            String[]
+  regions              String[]
+  customToursAvailable Boolean  @default(false)
+
+  // Pricing and availability
+  availability       String[]
+  advanceBookingDays Int
+  cancellationPolicy String
+  pricePerDay        Int?
+
+  // Vehicle
+  providesVehicle  Boolean @default(false)
+  vehicleType      String?
+  vehicleCapacity  Int?
+  driverIncluded   Boolean @default(false)
+  fuelIncluded     Boolean @default(false)
+  vehicleModel     String?
+  vehicleDetails   String?
+  vehicleAvailable Boolean @default(true)
+
+  // Emergency contact
+  emergencyName         String
+  emergencyPhone        String
+  emergencyRelationship String?
+
+  // Bank details, only ever shown to admins and (masked) to the guide
+  bankName      String
+  bankBranch    String
+  accountHolder String
+  accountNumber String
+  accountType   String
+
+  agreementsAcceptedAt DateTime
+
+  // Public profile, editable from the guide dashboard
+  headline      String?
+  bio           String?
+  primaryRegion String?
+
+  submittedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  provider  Provider            @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+  documents TourGuideDocument[]
+
+  @@index([status])
+}
+
+model TourGuideDocument {
+  documentId   Int      @id @default(autoincrement())
+  tourGuideId  Int
+  // photo, id or license
+  type         String
+  originalName String
+  mimeType     String
+  size         Int
+  // Relative to the uploads folder; only the profile photo is stored in the publicly served part.
+  storagePath  String
+  uploadedAt   DateTime @default(now())
+
+  tourGuide TourGuide @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
+
+  @@unique([tourGuideId, type])
+}
+
+enum PostVisibility {
+  PUBLIC
+  MEMBERS
+  PRIVATE
+}
+
+enum PostAuthor {
+  TOURIST
+  PROVIDER
+}
+
+model Post {
+  postId      Int            @id @default(autoincrement())
+  authorType  PostAuthor
+  touristId   Int?
+  providerId  Int?
+  caption     String         @default("")
+  location    String         @default("")
+  tags        String[]
+  serviceType String?
+  serviceName String?
+  visibility  PostVisibility @default(PUBLIC)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  tourist  Tourist?    @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  provider Provider?   @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+  media    PostMedia[]
+
+  @@index([touristId])
+  @@index([providerId])
+}
+
+model PostMedia {
+  mediaId     Int    @id @default(autoincrement())
+  postId      Int
+  // image or video
+  type        String
+  storagePath String
+  position    Int    @default(0)
+
+  post Post @relation(fields: [postId], references: [postId], onDelete: Cascade)
+
+  @@index([postId])
 }

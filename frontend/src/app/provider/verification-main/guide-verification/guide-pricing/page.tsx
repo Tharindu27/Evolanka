@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { isGuideStepComplete, useDraftField, useGuideDraft } from '@/lib/guide-draft';
 
 import GuideVerificationShell from '@/components/provider/guide/guide-verification-shell';
 
@@ -67,9 +67,10 @@ const chipClass = (isSelected: boolean) =>
   ].join(' ');
 
 export default function GuidePricingPage() {
-  const [availability, setAvailability] = useState<string[]>([]);
-  const [advanceDays, setAdvanceDays] = useState('');
-  const [policyId, setPolicyId] = useState('');
+  const [draft] = useGuideDraft();
+  const [availability, setAvailability] = useDraftField('availability');
+  const [advanceDays, setAdvanceDays] = useDraftField('advanceBookingDays');
+  const [policyId, setPolicyId] = useDraftField('cancellationPolicy');
 
   const selectedPolicy = cancellationPolicies.find((policy) => policy.id === policyId);
 
@@ -89,6 +90,7 @@ export default function GuidePricingPage() {
       stepTitle="Pricing & Availability"
       onBackHref="/provider/verification-main/guide-verification/guide-services"
       onNextHref="/provider/verification-main/guide-verification/guide-vehicle"
+      nextDisabled={!isGuideStepComplete('guide-pricing', draft)}
     >
       <div className="space-y-7">
         <div>

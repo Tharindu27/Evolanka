@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { isGuideStepComplete, useDraftField, useGuideDraft } from '@/lib/guide-draft';
 
 import GuideVerificationShell from '@/components/provider/guide/guide-verification-shell';
 
@@ -25,11 +25,12 @@ const inputClass =
 const labelClass = 'mb-2 block text-[11px] font-bold uppercase tracking-[0.2em] text-[#6c7387]';
 
 export default function GuideProfilePage() {
-  const [fullName, setFullName] = useState('');
-  const [idNumber, setIdNumber] = useState('');
-  const [dateOfBirth, setDateOfBirth] = useState('');
-  const [nationality, setNationality] = useState('');
-  const [address, setAddress] = useState('');
+  const [draft] = useGuideDraft();
+  const [fullName, setFullName] = useDraftField('fullName');
+  const [idNumber, setIdNumber] = useDraftField('idNumber');
+  const [dateOfBirth, setDateOfBirth] = useDraftField('dateOfBirth');
+  const [nationality, setNationality] = useDraftField('nationality');
+  const [address, setAddress] = useDraftField('address');
 
   return (
     <GuideVerificationShell
@@ -41,6 +42,7 @@ export default function GuideProfilePage() {
       stepTitle="Profile"
       onBackHref="/provider/verification-main/guide-verification/guide-type"
       onNextHref="/provider/verification-main/guide-verification/guide-contact"
+      nextDisabled={!isGuideStepComplete('guide-profile', draft)}
     >
       <div className="space-y-5">
         <label className="block">

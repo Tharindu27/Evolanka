@@ -21,6 +21,8 @@ export type PostItem = {
   tags?: string[];
   service?: PostService;
   visibility?: PostVisibility;
+  // Server-backed posts carry their media with stable ids so edits can keep or drop individual files.
+  media?: PostDraftMedia[];
   likes: number;
   comments: number;
 };
@@ -30,6 +32,8 @@ export type PostDraftMedia = {
   type: 'image' | 'video';
   url: string;
   name: string;
+  // Set for media picked in the browser that has not been uploaded yet.
+  file?: File;
 };
 
 export type PostDraft = {

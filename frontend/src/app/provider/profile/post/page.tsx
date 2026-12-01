@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import AddPostModal from '@/components/customer/post/add-post-modal';
 import EditBioModal from '@/components/customer/post/edit-bio-modal';
@@ -8,10 +9,9 @@ import PostCard from '@/components/customer/post/post-card';
 import PostPersonalInfo from '@/components/customer/post/post-personal-info';
 import PostProfileHeader from '@/components/customer/post/post-profile-header';
 import Sidebar from '@/components/provider/common/sidebar';
-import { accountProfile, navigationItems, profileDetails } from '@/data/provider-account-data';
+import { navigationItems } from '@/data/provider-account-data';
 import {
   emptyPostDraft,
-  postItems,
   postProfile,
   postTabs,
   type PostDraft,
@@ -19,34 +19,11 @@ import {
   type PostPersonalDetails,
   type PostTab,
 } from '@/data/customer-post-data';
-
-const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-
-// Converts "12 October 2003" to "2003-10-12".
-function toIsoDate(text: string) {
-  const [day, month, year] = text.split(' ');
-  const monthIndex = monthNames.indexOf(month?.toLowerCase());
-  if (monthIndex < 0) return '';
-
-  return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
-}
-
-function buildPersonalDetails(): PostPersonalDetails {
-  const detail = (label: string) => profileDetails.find((item) => item.label === label)?.value ?? '';
-
-  return {
-    dob: toIsoDate(detail('Date of Birth')),
-    email: accountProfile.email,
-    contact: detail('Mobile Number'),
-    gender: detail('Gender') || 'Male',
-    country: 'Sri Lanka',
-    nativeLanguage: 'Sinhala',
-  };
-}
+import { getErrorMessage } from '@/lib/api';
+import { createPost, deletePost, fetchMyPosts, updatePost } from '@/lib/posts-api';
+import { useProfile } from '@/lib/use-profile';
 
 function toDraft(post: PostItem): PostDraft {
-  const images = post.gallery?.length ? post.gallery : post.image ? [post.image] : [];
-
   return {
     caption: post.caption,
     location: post.location,
@@ -54,23 +31,63 @@ function toDraft(post: PostItem): PostDraft {
     serviceType: post.service?.type ?? emptyPostDraft.serviceType,
     serviceName: post.service?.name ?? '',
     visibility: post.visibility ?? 'Public',
-    media: [
-      ...images.map((url, index) => ({ id: `${post.id}-image-${index}`, type: 'image' as const, url, name: `Photo ${index + 1}` })),
-      ...(post.video ? [{ id: `${post.id}-video`, type: 'video' as const, url: post.video, name: 'Video' }] : []),
-    ],
+    media: post.media ?? [],
   };
 }
 
 export default function ProviderPostPage() {
+  const state = useProfile('provider');
   const [activeTab, setActiveTab] = useState<PostTab>('All Posts');
-  const [posts, setPosts] = useState<PostItem[]>(postItems);
+  const [posts, setPosts] = useState<PostItem[]>([]);
+  const [postsStatus, setPostsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [draft, setDraft] = useState<PostDraft>(emptyPostDraft);
   const [editingPost, setEditingPost] = useState<PostItem | null>(null);
-  const [bio, setBio] = useState(postProfile.bio);
+  const [bio, setBio] = useState('');
   const [coverImage, setCoverImage] = useState(postProfile.coverImage);
-  const [personal, setPersonal] = useState<PostPersonalDetails>(buildPersonalDetails);
+  const [personalOverrides, setPersonalOverrides] = useState<Partial<PostPersonalDetails>>({});
   const [bioOpen, setBioOpen] = useState(false);
+
+  const signedIn = state.status === 'ready';
+
+  const loadPosts = useCallback(async () => {
+    try {
+      setPosts(await fetchMyPosts('provider'));
+      setPostsStatus('ready');
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setPostsStatus('error');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    const timer = setTimeout(loadPosts, 0);
+    return () => clearTimeout(timer);
+  }, [signedIn, loadPosts]);
+
+  const profile = state.status === 'ready' ? state.profile : null;
+
+  const personal: PostPersonalDetails = {
+    dob: '',
+    email: profile?.email ?? '',
+    contact: profile?.mobileNumber ?? '',
+    gender: profile?.gender ?? '',
+    country: 'Sri Lanka',
+    nativeLanguage: '',
+    ...personalOverrides,
+  };
+
+  const stats = useMemo(
+    () => [
+      { label: 'Photos', value: String(posts.filter((post) => post.kind === 'Photos').length) },
+      { label: 'Videos', value: String(posts.filter((post) => post.kind === 'Videos').length) },
+      { label: 'Travel Logs', value: String(posts.filter((post) => post.kind === 'Travel Logs').length), highlight: true },
+    ],
+    [posts],
+  );
 
   const visiblePosts = activeTab === 'All Posts' ? posts : posts.filter((post) => post.kind === activeTab);
 
@@ -95,38 +112,40 @@ export default function ProviderPostPage() {
   };
 
   const startEdit = (post: PostItem) => {
+    setError('');
     setEditingPost(post);
     setComposerOpen(true);
   };
 
-  const deletePost = (post: PostItem) => setPosts((current) => current.filter((item) => item.id !== post.id));
-
-  const publish = (values: PostDraft) => {
-    const images = values.media.filter((item) => item.type === 'image').map((item) => item.url);
-    const video = values.media.find((item) => item.type === 'video')?.url;
-    const serviceName = values.serviceName.trim();
-
-    const fields = {
-      kind: images.length > 0 ? ('Photos' as const) : video ? ('Videos' as const) : ('Travel Logs' as const),
-      location: values.location.trim(),
-      caption: values.caption.trim(),
-      image: images[0] ?? '',
-      gallery: images.length > 1 ? images : undefined,
-      video,
-      tags: values.tags.length > 0 ? values.tags : undefined,
-      service: serviceName ? { type: values.serviceType, name: serviceName } : undefined,
-      visibility: values.visibility,
-    };
-
-    if (editingPost) {
-      setPosts((current) => current.map((item) => (item.id === editingPost.id ? { ...item, ...fields } : item)));
-    } else {
-      const post: PostItem = { id: `post-${Date.now()}`, postedAgo: 'Just now', likes: 0, comments: 0, ...fields };
-      setPosts((current) => [post, ...current]);
-      setDraft(emptyPostDraft);
+  const removePost = async (post: PostItem) => {
+    setError('');
+    try {
+      await deletePost('provider', post.id);
+      setPosts((current) => current.filter((item) => item.id !== post.id));
+    } catch (err) {
+      setError(getErrorMessage(err));
     }
+  };
 
-    closeComposer();
+  const publish = async (values: PostDraft) => {
+    if (saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      if (editingPost) {
+        const updated = await updatePost('provider', editingPost.id, values);
+        setPosts((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      } else {
+        const created = await createPost('provider', values);
+        setPosts((current) => [created, ...current]);
+        setDraft(emptyPostDraft);
+      }
+      closeComposer();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const saveDraft = (values: PostDraft) => {
@@ -136,6 +155,34 @@ export default function ProviderPostPage() {
 
   const initialDraft: PostDraft = editingPost ? toDraft(editingPost) : draft;
 
+  if (!profile) {
+    return (
+      <div className="brand-backdrop h-screen overflow-hidden bg-[#f2f5fa] text-[#001a43]" style={{ fontFamily: 'Inter, sans-serif' }}>
+        <div className="relative mx-auto flex h-full max-w-[1600px]">
+          <Sidebar items={navigationItems} />
+          <main className="flex-1 overflow-y-auto bg-[#f3f5fa] px-8 py-8 lg:px-10">
+            <h1 className="text-4xl font-black tracking-[-0.06em]">My Post</h1>
+            {state.status === 'loading' ? <p className="mt-6 text-sm text-[#48566d]">Loading your posts…</p> : null}
+            {state.status === 'error' ? (
+              <p role="alert" className="mt-6 text-sm font-semibold text-red-600">
+                {state.message}
+              </p>
+            ) : null}
+            {state.status === 'signed-out' ? (
+              <p className="mt-6 text-sm text-[#48566d]">
+                Please{' '}
+                <Link href="/provider/login" className="font-bold text-[#0d4abe] underline">
+                  sign in as a provider
+                </Link>{' '}
+                to see your posts.
+              </p>
+            ) : null}
+          </main>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="brand-backdrop h-screen overflow-hidden bg-[#f2f5fa] text-[#001a43]" style={{ fontFamily: 'Inter, sans-serif' }}>
       <div className="relative mx-auto flex h-full max-w-[1600px]">
@@ -144,8 +191,8 @@ export default function ProviderPostPage() {
         <main className="flex-1 overflow-y-auto bg-[#f3f5fa] px-8 py-8 lg:px-10">
           <div className="max-w-[1120px]">
             <PostProfileHeader
-              account={accountProfile}
-              profile={{ ...postProfile, bio, coverImage }}
+              account={{ name: profile.name, location: 'Sri Lanka', email: profile.email, isVerified: false }}
+              profile={{ ...postProfile, memberSince: '', followers: '0', following: '0', stats, bio, coverImage }}
               onCoverChange={changeCover}
               onCoverRemove={removeCover}
               memberLabel="Service Provider"
@@ -177,7 +224,10 @@ export default function ProviderPostPage() {
 
               <button
                 type="button"
-                onClick={() => setComposerOpen(true)}
+                onClick={() => {
+                  setError('');
+                  setComposerOpen(true);
+                }}
                 className="btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-semibold shadow-[0_12px_25px_rgba(13,74,190,0.28)] transition"
               >
                 <svg viewBox="0 0 24 24" className="h-4 w-4 stroke-current" fill="none" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -187,16 +237,26 @@ export default function ProviderPostPage() {
               </button>
             </div>
 
+            {error ? (
+              <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+                {error}
+              </p>
+            ) : null}
+
             <div className="mt-6 space-y-6">
-              {visiblePosts.length > 0 ? (
+              {postsStatus === 'loading' ? (
+                <div className="rounded-[1.5rem] border border-dashed border-[#dfe7f5] bg-white/60 px-6 py-12 text-center text-[#566277]">
+                  Loading your posts…
+                </div>
+              ) : visiblePosts.length > 0 ? (
                 visiblePosts.map((post) => (
-                  <PostCard key={post.id} post={post} authorName={accountProfile.name} onEdit={startEdit} onDelete={deletePost} />
+                  <PostCard key={post.id} post={post} authorName={profile.name} onEdit={startEdit} onDelete={removePost} />
                 ))
-              ) : (
+              ) : postsStatus === 'ready' ? (
                 <div className="rounded-[1.5rem] border border-dashed border-[#dfe7f5] bg-white/60 px-6 py-12 text-center text-[#566277]">
                   No {activeTab.toLowerCase()} yet.
                 </div>
-              )}
+              ) : null}
             </div>
           </div>
         </main>
@@ -219,7 +279,7 @@ export default function ProviderPostPage() {
           onClose={() => setBioOpen(false)}
           onSave={(value, info) => {
             setBio(value);
-            setPersonal(info);
+            setPersonalOverrides(info);
             setBioOpen(false);
           }}
         />

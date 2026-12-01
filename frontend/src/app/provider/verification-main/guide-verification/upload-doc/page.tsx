@@ -8,6 +8,15 @@ import {
   GUIDE_REGISTRATION_STORAGE_KEY,
   type GuideRegistrationSummary,
 } from '@/lib/guide-registration';
+import { getErrorMessage, getToken } from '@/lib/api';
+import {
+  clearGuideDraft,
+  firstIncompleteGuideStep,
+  guideStepHref,
+  toGuideApplication,
+  useGuideDraft,
+} from '@/lib/guide-draft';
+import { submitTourGuideApplication, type GuideDocumentType } from '@/lib/guides-api';
 
 type DocumentConfig = {
   id: string;
@@ -186,23 +195,53 @@ function UploadCard({
 
 export default function GuideUploadDocumentsPage() {
   const router = useRouter();
+  const [draft] = useGuideDraft();
   const [files, setFiles] = useState<Record<string, File | null>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [fixStepHref, setFixStepHref] = useState('');
 
   const handleFileChange = (id: string, file: File | null) => {
     setFiles((prev) => ({ ...prev, [id]: file }));
   };
 
-  const handleSubmit = () => {
-    const summary: GuideRegistrationSummary = {
-      reference: `EVO-TG-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`,
-      documents: documents.flatMap((doc) => {
-        const file = files[doc.id];
-        return file ? [{ id: doc.id, name: file.name, size: file.size }] : [];
-      }),
-    };
+  const handleSubmit = async () => {
+    setError('');
+    setFixStepHref('');
 
-    sessionStorage.setItem(GUIDE_REGISTRATION_STORAGE_KEY, JSON.stringify(summary));
-    router.push('/provider/verification-main/guide-verification/complete');
+    if (!getToken('provider')) {
+      setError('Please sign in to your service provider account before submitting.');
+      return;
+    }
+
+    const incomplete = firstIncompleteGuideStep(draft);
+    if (incomplete) {
+      setError(`${incomplete.step.label}: ${incomplete.message}`);
+      setFixStepHref(guideStepHref(incomplete.step.id));
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const guide = await submitTourGuideApplication(
+        toGuideApplication(draft),
+        Object.fromEntries(Object.entries(files).filter(([, file]) => file)) as Partial<Record<GuideDocumentType, File>>,
+      );
+      const summary: GuideRegistrationSummary = {
+        reference: guide.reference,
+        documents: documents.flatMap((doc) => {
+          const file = files[doc.id];
+          return file ? [{ id: doc.id, name: file.name, size: file.size }] : [];
+        }),
+      };
+
+      sessionStorage.setItem(GUIDE_REGISTRATION_STORAGE_KEY, JSON.stringify(summary));
+      clearGuideDraft();
+      router.push('/provider/verification-main/guide-verification/complete');
+    } catch (submitError) {
+      setError(getErrorMessage(submitError));
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -279,13 +318,25 @@ export default function GuideUploadDocumentsPage() {
           ))}
         </div>
 
+        {error && (
+          <p role="alert" className="mt-6 rounded-xl border border-[#f0c4c4] bg-[#fdf1f1] px-4 py-3 text-sm font-medium text-[#b42318]">
+            {error}{' '}
+            {fixStepHref && (
+              <Link href={fixStepHref} className="font-bold underline">
+                Fix it
+              </Link>
+            )}
+          </p>
+        )}
+
         <button
           type="button"
           onClick={handleSubmit}
-          className="btn-primary mt-6 flex w-full items-center justify-center gap-2 rounded-xl px-6 py-4 text-sm font-bold shadow-lg shadow-[#001a43]/15 transition hover:-translate-y-0.5"
+          disabled={submitting}
+          className="btn-primary mt-6 flex w-full items-center justify-center gap-2 rounded-xl px-6 py-4 text-sm font-bold shadow-lg shadow-[#001a43]/15 transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <span>✓</span>
-          Submit Registration
+          {submitting ? 'Submitting…' : 'Submit Registration'}
         </button>
 
         <p className="mt-4 text-center text-sm text-[#4e5568]">

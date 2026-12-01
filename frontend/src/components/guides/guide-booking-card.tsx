@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 type GuideBookingCardProps = {
   guideName: string;
-  pricePerDay: number;
+  pricePerDay: number | null;
 };
 
 const weekdays = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -49,8 +49,14 @@ export default function GuideBookingCard({ guideName, pricePerDay }: GuideBookin
       <div className="tour-guide-booking-card">
         <div className="mb-5 flex items-end justify-between">
           <div>
-            <span className="text-3xl font-black text-[#001a43]">${pricePerDay}</span>
-            <span className="ml-1 text-sm font-semibold text-[#59637a]">/ day</span>
+            {pricePerDay === null ? (
+              <span className="text-xl font-black text-[#001a43]">Price on request</span>
+            ) : (
+              <>
+                <span className="text-3xl font-black text-[#001a43]">${pricePerDay}</span>
+                <span className="ml-1 text-sm font-semibold text-[#59637a]">/ day</span>
+              </>
+            )}
           </div>
           <span className="rounded-full bg-[#fff7dc] px-3 py-1 text-xs font-bold text-[#735600]">✓ Professional</span>
         </div>
