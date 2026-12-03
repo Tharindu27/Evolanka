@@ -31,6 +31,10 @@ describe('HotelsService', () => {
     },
     hotelBooking: {
       count: jest.fn(),
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
     },
   };
 
@@ -275,6 +279,51 @@ describe('HotelsService', () => {
     prisma.hotelPackage.delete.mockResolvedValue({ packageId: 3 });
     const removed = await service.deletePackage(1, 10, 3);
     expect(removed).toEqual({ deleted: true, packageId: 3 });
+  });
+
+  it('creates a tourist hotel booking with LKR breakdown and updates booking status', async () => {
+    prisma.hotel.findFirst.mockResolvedValue({ hotelId: 10 });
+    prisma.hotelRoom.findFirst.mockResolvedValue({
+      roomId: 1,
+      hotelId: 10,
+      name: 'Deluxe Suite',
+      maxGuests: 3,
+      rates: [{ adults: 2, prices: { bedBreakfast: '50000' } }],
+    });
+    prisma.hotelBooking.create.mockImplementation(({ data }) =>
+      Promise.resolve({ bookingId: 42, ...data }),
+    );
+
+    const created = await service.createTouristBooking(5, {
+      hotelId: 10,
+      roomId: 1,
+      checkIn: '2026-12-20',
+      checkOut: '2026-12-22',
+      adults: 2,
+      mealPlan: 'bedBreakfast',
+      guestName: 'Kavinda Fernando',
+      guestEmail: 'kavinda@example.com',
+      guestPhone: '+94 77 456 7890',
+    });
+
+    expect(created.nights).toBe(2);
+    expect(created.baseTotal).toBe(100000);
+    expect(created.serviceCharge).toBe(10000);
+    expect(created.tax).toBe(2500);
+    expect(created.totalAmount).toBe(112500);
+
+    prisma.hotelBooking.findFirst.mockResolvedValue({ bookingId: 42, hotelId: 10 });
+    prisma.hotelBooking.update.mockResolvedValue({
+      bookingId: 42,
+      status: 'CHECKED_IN',
+      paymentStatus: 'PAID',
+    });
+    const updated = await service.updateBookingStatus(1, 10, 42, {
+      status: 'CHECKED_IN',
+      paymentStatus: 'PAID',
+    });
+    expect(updated.status).toBe('CHECKED_IN');
+    expect(updated.paymentStatus).toBe('PAID');
   });
 });
 

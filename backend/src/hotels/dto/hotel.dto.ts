@@ -303,9 +303,73 @@ export class SubmitHotelDto {
   data: string;
 }
 
+export const HOTEL_PAYMENT_STATUSES = ['PAID', 'PARTIAL', 'PAY_AT_PROPERTY'] as const;
+export type HotelPaymentStatusType = (typeof HOTEL_PAYMENT_STATUSES)[number];
+
 export class UpdateHotelBookingStatusDto {
+  @IsOptional()
   @IsIn(['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'DECLINED', 'CANCELLED'])
-  status: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'DECLINED' | 'CANCELLED';
+  status?: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'DECLINED' | 'CANCELLED';
+
+  @IsOptional()
+  @IsIn(HOTEL_PAYMENT_STATUSES)
+  paymentStatus?: HotelPaymentStatusType;
+}
+
+export class CreateHotelBookingDto {
+  @IsInt()
+  @Min(1)
+  hotelId: number;
+
+  @IsInt()
+  @Min(1)
+  roomId: number;
+
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'checkIn must be YYYY-MM-DD' })
+  checkIn: string;
+
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'checkOut must be YYYY-MM-DD' })
+  checkOut: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  adults: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(20)
+  children?: number;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  mealPlan: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  guestName: string;
+
+  @IsEmail()
+  @MaxLength(160)
+  guestEmail: string;
+
+  @IsString()
+  @Matches(/^[+\d][\d\s-]{6,19}$/, { message: 'Enter a valid guest phone number' })
+  guestPhone: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  specialRequests?: string;
+
+  @IsOptional()
+  @IsIn(HOTEL_PAYMENT_STATUSES)
+  paymentStatus?: HotelPaymentStatusType;
 }
 
 export const HOTEL_ROOM_STATUSES = ['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'] as const;

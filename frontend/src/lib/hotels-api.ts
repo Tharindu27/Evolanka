@@ -210,13 +210,67 @@ export async function fetchHotelOverview(hotelId: number): Promise<HotelOverview
 export async function updateHotelBookingStatus(
   hotelId: number,
   bookingId: number,
-  status: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'DECLINED' | 'CANCELLED',
+  payload:
+    | 'CONFIRMED'
+    | 'CHECKED_IN'
+    | 'COMPLETED'
+    | 'DECLINED'
+    | 'CANCELLED'
+    | {
+        status?: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'DECLINED' | 'CANCELLED';
+        paymentStatus?: 'PAID' | 'PARTIAL' | 'PAY_AT_PROPERTY';
+      },
 ) {
+  const body = typeof payload === 'string' ? { status: payload } : payload;
   const { data } = await api.patch(
     `/hotels/me/${hotelId}/bookings/${bookingId}/status`,
-    { status },
+    body,
     { headers: authHeaders() },
   );
+  return data;
+}
+
+export type HotelBookingDetailRecord = {
+  bookingId: number;
+  reference: string;
+  guestName: string;
+  guestEmail: string;
+  guestPhone: string;
+  guestCountry: string;
+  roomId: number;
+  roomName: string;
+  roomType: string;
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  adults: number;
+  children: number;
+  mealPlan: string;
+  nightlyRate: number;
+  baseTotal: number;
+  serviceCharge: number;
+  tax: number;
+  totalAmount: number;
+  status: 'PENDING' | 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'DECLINED' | 'CANCELLED';
+  paymentStatus: 'PAID' | 'PARTIAL' | 'PAY_AT_PROPERTY';
+  specialRequests: string | null;
+  createdAt: string;
+};
+
+export type HotelBookingsResponse = {
+  hotelId: number;
+  hotelName: string;
+  bookings: HotelBookingDetailRecord[];
+};
+
+export async function fetchHotelBookings(
+  hotelId: number,
+  params?: { status?: string; search?: string },
+): Promise<HotelBookingsResponse> {
+  const { data } = await api.get<HotelBookingsResponse>(`/hotels/me/${hotelId}/bookings`, {
+    headers: authHeaders(),
+    params,
+  });
   return data;
 }
 

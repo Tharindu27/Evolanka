@@ -6,11 +6,13 @@ import { CloudinaryService } from '../media/cloudinary.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PUBLIC_FOLDER, StorageService } from '../storage/storage.service';
 import {
+  CreateHotelBookingDto,
   CreateHotelFacilityDto,
   CreateHotelPackageDto,
   CreateHotelRoomDto,
   HotelInputDto,
   UpdateHotelAmenitiesPolicyDto,
+  UpdateHotelBookingStatusDto,
   UpdateHotelFacilityDto,
   UpdateHotelPackageDto,
   UpdateHotelRoomDto,
@@ -329,11 +331,72 @@ export class HotelsService {
     };
   }
 
+  async listBookings(providerId: number, hotelId: number, filters?: { status?: string; search?: string }) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true, name: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const where: Prisma.HotelBookingWhereInput = { hotelId };
+    if (filters?.status && filters.status !== 'ALL') {
+      where.status = filters.status as Prisma.EnumHotelBookingStatusFilter['equals'];
+    }
+    if (filters?.search?.trim()) {
+      const q = filters.search.trim();
+      where.OR = [
+        { reference: { contains: q, mode: 'insensitive' } },
+        { guestName: { contains: q, mode: 'insensitive' } },
+        { guestEmail: { contains: q, mode: 'insensitive' } },
+      ];
+    }
+
+    const bookings = await this.prisma.hotelBooking.findMany({
+      where,
+      include: {
+        room: { select: { roomId: true, name: true, roomType: true } },
+        tourist: { select: { country: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return {
+      hotelId: hotel.hotelId,
+      hotelName: hotel.name,
+      bookings: bookings.map((b) => ({
+        bookingId: b.bookingId,
+        reference: b.reference,
+        guestName: b.guestName,
+        guestEmail: b.guestEmail,
+        guestPhone: b.guestPhone,
+        guestCountry: b.tourist?.country ?? 'Sri Lanka',
+        roomId: b.room.roomId,
+        roomName: b.room.name,
+        roomType: b.room.roomType,
+        checkIn: b.checkIn,
+        checkOut: b.checkOut,
+        nights: b.nights,
+        adults: b.adults,
+        children: b.children,
+        mealPlan: b.mealPlan,
+        nightlyRate: b.nightlyRate,
+        baseTotal: b.baseTotal,
+        serviceCharge: b.serviceCharge,
+        tax: b.tax,
+        totalAmount: b.totalAmount,
+        status: b.status,
+        paymentStatus: b.paymentStatus,
+        specialRequests: b.specialRequests,
+        createdAt: b.createdAt,
+      })),
+    };
+  }
+
   async updateBookingStatus(
     providerId: number,
     hotelId: number,
     bookingId: number,
-    status: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'DECLINED' | 'CANCELLED',
+    dto: UpdateHotelBookingStatusDto,
   ) {
     const hotel = await this.prisma.hotel.findFirst({
       where: { hotelId, providerId },
@@ -346,9 +409,110 @@ export class HotelsService {
     });
     if (!booking) throw new NotFoundException('Booking not found');
 
+    if (!dto.status && !dto.paymentStatus) {
+      throw new BadRequestException('Provide status or paymentStatus to update');
+    }
+
     return this.prisma.hotelBooking.update({
       where: { bookingId },
-      data: { status },
+      data: {
+        ...(dto.status ? { status: dto.status } : {}),
+        ...(dto.paymentStatus ? { paymentStatus: dto.paymentStatus } : {}),
+      },
+    });
+  }
+
+  async createTouristBooking(touristId: number, dto: CreateHotelBookingDto) {
+    const start = new Date(`${dto.checkIn}T00:00:00Z`);
+    const end = new Date(`${dto.checkOut}T00:00:00Z`);
+    const nights = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+    if (!Number.isFinite(nights) || nights <= 0) {
+      throw new BadRequestException('Check-out date must be after check-in date');
+    }
+
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId: dto.hotelId, status: 'ACTIVE' },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel is not available for booking');
+
+    const room = await this.prisma.hotelRoom.findFirst({
+      where: { roomId: dto.roomId, hotelId: dto.hotelId },
+    });
+    if (!room) throw new NotFoundException('Room not found for this hotel');
+
+    const totalGuests = dto.adults + (dto.children ?? 0);
+    if (totalGuests > room.maxGuests) {
+      throw new BadRequestException(`Maximum ${room.maxGuests} guests allowed for ${room.name}`);
+    }
+
+    const rates = (Array.isArray(room.rates) ? room.rates : []) as {
+      adults?: number;
+      prices?: Record<string, string | number>;
+    }[];
+    const matchedRate = rates.find((r) => r.adults === dto.adults) ?? rates[0];
+    const rawNightly = Number(matchedRate?.prices?.[dto.mealPlan] ?? matchedRate?.prices?.roomOnly ?? 0);
+    const nightlyRate = Number.isFinite(rawNightly) && rawNightly > 0 ? Math.round(rawNightly) : 25000;
+    const baseTotal = nightlyRate * nights;
+    const serviceCharge = Math.round(baseTotal * 0.1);
+    const tax = Math.round(baseTotal * 0.025);
+    const totalAmount = baseTotal + serviceCharge + tax;
+
+    const year = new Date().getFullYear();
+    const reference = `EVO-HTL-BK-${year}-${Math.floor(10000 + Math.random() * 90000)}`;
+
+    return this.prisma.hotelBooking.create({
+      data: {
+        reference,
+        hotelId: dto.hotelId,
+        roomId: dto.roomId,
+        touristId,
+        checkIn: dto.checkIn,
+        checkOut: dto.checkOut,
+        nights,
+        adults: dto.adults,
+        children: dto.children ?? 0,
+        mealPlan: dto.mealPlan,
+        guestName: dto.guestName.trim(),
+        guestEmail: dto.guestEmail.trim(),
+        guestPhone: dto.guestPhone.trim(),
+        specialRequests: clean(dto.specialRequests),
+        nightlyRate,
+        baseTotal,
+        serviceCharge,
+        tax,
+        totalAmount,
+        paymentStatus: dto.paymentStatus ?? 'PAY_AT_PROPERTY',
+        status: 'PENDING',
+      },
+      include: {
+        hotel: { select: { name: true, city: true, district: true } },
+        room: { select: { name: true, roomType: true } },
+      },
+    });
+  }
+
+  async listTouristBookings(touristId: number) {
+    return this.prisma.hotelBooking.findMany({
+      where: { touristId },
+      include: {
+        hotel: { select: { hotelId: true, name: true, city: true, district: true, photos: { take: 1 } } },
+        room: { select: { roomId: true, name: true, roomType: true } },
+        review: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async cancelTouristBooking(touristId: number, bookingId: number) {
+    const booking = await this.prisma.hotelBooking.findFirst({ where: { bookingId, touristId } });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.status !== 'PENDING' && booking.status !== 'CONFIRMED') {
+      throw new BadRequestException('Only pending or confirmed bookings can be cancelled');
+    }
+    return this.prisma.hotelBooking.update({
+      where: { bookingId },
+      data: { status: 'CANCELLED' },
     });
   }
 

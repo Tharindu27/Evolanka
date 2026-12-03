@@ -1,464 +1,504 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { getErrorMessage, getToken } from "@/lib/api";
+import {
+  fetchHotelBookings,
+  updateHotelBookingStatus,
+  type HotelBookingDetailRecord,
+} from "@/lib/hotels-api";
 
-export interface BookingDetail {
-  id: string;
-  guestName: string;
-  guestEmail: string;
-  guestPhone: string;
-  guestCountry: string;
-  roomName: string;
-  roomNumber: string;
-  roomType: string;
-  checkIn: string;
-  checkOut: string;
-  nights: number;
-  guestsCount: number;
-  status: "confirmed" | "checked_in" | "departing" | "pending" | "cancelled";
-  paymentStatus: "paid" | "partial" | "pay_at_property";
-  totalAmount: string;
-  specialRequests?: string;
-}
+type BookingStatus = HotelBookingDetailRecord["status"];
+type PaymentStatus = HotelBookingDetailRecord["paymentStatus"];
 
-const mockBookingsData: BookingDetail[] = [
-  {
-    id: "EVO-8921",
-    guestName: "Alexander Wright",
-    guestEmail: "a.wright@londontech.uk",
-    guestPhone: "+44 7911 123456",
-    guestCountry: "United Kingdom",
-    roomName: "Ocean Villa 102",
-    roomNumber: "102",
-    roomType: "Private Pool Villa",
-    checkIn: "2026-10-24",
-    checkOut: "2026-10-28",
-    nights: 4,
-    guestsCount: 2,
-    status: "checked_in",
-    paymentStatus: "paid",
-    totalAmount: "LKR 280,000",
-    specialRequests: "Airport transfer from BIA requested; vegan breakfast preference.",
-  },
-  {
-    id: "EVO-8922",
-    guestName: "Elena Rostova",
-    guestEmail: "elena.r@nordicmail.se",
-    guestPhone: "+46 8 123 4567",
-    guestCountry: "Sweden",
-    roomName: "Deluxe Suite 304",
-    roomNumber: "304",
-    roomType: "Ocean Deluxe Suite",
-    checkIn: "2026-10-24",
-    checkOut: "2026-10-27",
-    nights: 3,
-    guestsCount: 2,
-    status: "checked_in",
-    paymentStatus: "paid",
-    totalAmount: "LKR 165,000",
-    specialRequests: "High floor quiet room; celebrating anniversary.",
-  },
-  {
-    id: "EVO-8925",
-    guestName: "Samantha Jayawardena",
-    guestEmail: "samantha.j@colombocorp.lk",
-    guestPhone: "+94 77 987 6543",
-    guestCountry: "Sri Lanka",
-    roomName: "Penthouse 501",
-    roomNumber: "501",
-    roomType: "Presidential Sky Suite",
-    checkIn: "2026-10-25",
-    checkOut: "2026-10-30",
-    nights: 5,
-    guestsCount: 4,
-    status: "confirmed",
-    paymentStatus: "paid",
-    totalAmount: "LKR 450,000",
-    specialRequests: "Late check-in expected around 8:00 PM.",
-  },
-  {
-    id: "EVO-8928",
-    guestName: "Marcus Lindqvist",
-    guestEmail: "marcus.l@stockholm.se",
-    guestPhone: "+46 70 890 1234",
-    guestCountry: "Sweden",
-    roomName: "Garden Villa 108",
-    roomNumber: "108",
-    roomType: "Garden Villa",
-    checkIn: "2026-10-20",
-    checkOut: "2026-10-24",
-    nights: 4,
-    guestsCount: 2,
-    status: "departing",
-    paymentStatus: "paid",
-    totalAmount: "LKR 300,000",
-    specialRequests: "Express check-out and taxi to Colombo Fort station.",
-  },
-  {
-    id: "EVO-8931",
-    guestName: "Niroshan Perera",
-    guestEmail: "niro.perera@gmail.com",
-    guestPhone: "+94 71 234 5678",
-    guestCountry: "Sri Lanka",
-    roomName: "Heritage Suite 201",
-    roomNumber: "201",
-    roomType: "Ceylon Heritage Double",
-    checkIn: "2026-10-26",
-    checkOut: "2026-10-28",
-    nights: 2,
-    guestsCount: 2,
-    status: "pending",
-    paymentStatus: "pay_at_property",
-    totalAmount: "LKR 76,000",
-    specialRequests: "Early check-in request if room is vacated.",
-  },
-  {
-    id: "EVO-8934",
-    guestName: "Claire Dumont",
-    guestEmail: "c.dumont@paris.fr",
-    guestPhone: "+33 6 12 34 56 78",
-    guestCountry: "France",
-    roomName: "Lagoon Villa 104",
-    roomNumber: "104",
-    roomType: "Private Pool Villa",
-    checkIn: "2026-11-01",
-    checkOut: "2026-11-06",
-    nights: 5,
-    guestsCount: 2,
-    status: "confirmed",
-    paymentStatus: "paid",
-    totalAmount: "LKR 475,000",
-  },
-];
-
-const statusStyles = {
-  confirmed: {
-    label: "Confirmed",
-    pill: "bg-[#001a43]/10 text-[#001a43] dark:bg-primary/20 dark:text-primary border-[#001a43]/20",
-    dot: "bg-[#001a43] dark:bg-primary",
-  },
-  checked_in: {
-    label: "Checked In",
-    pill: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
-    dot: "bg-emerald-500",
-  },
-  departing: {
-    label: "Departing Today",
-    pill: "bg-amber-500/10 text-amber-500 border-amber-500/20",
-    dot: "bg-amber-500",
-  },
-  pending: {
+const statusBadge: Record<BookingStatus, { label: string; style: string }> = {
+  PENDING: {
     label: "Pending",
-    pill: "bg-[#c9a227]/15 text-[#b08d1f] dark:text-[#ffd977] border-[#c9a227]/30",
-    dot: "bg-[#c9a227]",
+    style: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
   },
-  cancelled: {
+  CONFIRMED: {
+    label: "Confirmed",
+    style: "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30",
+  },
+  CHECKED_IN: {
+    label: "Checked In",
+    style: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+  },
+  COMPLETED: {
+    label: "Completed",
+    style: "bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30",
+  },
+  DECLINED: {
+    label: "Declined",
+    style: "bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30",
+  },
+  CANCELLED: {
     label: "Cancelled",
-    pill: "bg-red-500/10 text-red-500 border-red-500/20",
-    dot: "bg-red-500",
+    style: "bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30",
   },
 };
 
-const paymentStyles = {
-  paid: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
-  partial: "bg-amber-500/10 text-amber-500 border-amber-500/20",
-  pay_at_property: "bg-surface-container text-on-surface-variant border-outline-variant",
+const paymentBadge: Record<PaymentStatus, { label: string; style: string }> = {
+  PAID: {
+    label: "Paid",
+    style: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  },
+  PARTIAL: {
+    label: "Partial",
+    style: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  },
+  PAY_AT_PROPERTY: {
+    label: "Pay at Property",
+    style: "bg-blue-500/15 text-blue-700 dark:text-blue-300",
+  },
 };
+
+const formatLkr = (n: number) => `LKR ${n.toLocaleString("en-LK")}`;
 
 interface BookingsManagerProps {
   hotelId?: string;
 }
 
 export default function BookingsManager({ hotelId }: BookingsManagerProps) {
-  const [bookings, setBookings] = useState<BookingDetail[]>(mockBookingsData);
-  const [search, setSearch] = useState<string>("");
-  const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [selectedBooking, setSelectedBooking] = useState<BookingDetail | null>(null);
+  const numericId = Number(hotelId);
+  const [bookings, setBookings] = useState<HotelBookingDetailRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [signedOut, setSignedOut] = useState(false);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<number | null>(null);
 
-  const filteredBookings = useMemo(() => {
+  const [statusFilter, setStatusFilter] = useState<"ALL" | BookingStatus>("ALL");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<HotelBookingDetailRecord | null>(null);
+
+  const load = useCallback(async () => {
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      setError("Invalid hotel ID.");
+      setLoading(false);
+      return;
+    }
+    if (!getToken("provider")) {
+      setSignedOut(true);
+      setLoading(false);
+      return;
+    }
+    try {
+      setError("");
+      const data = await fetchHotelBookings(numericId);
+      setBookings(data.bookings);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [numericId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return bookings.filter((b) => {
-      const q = search.toLowerCase();
-      const matchesSearch =
+      const matchStatus = statusFilter === "ALL" || b.status === statusFilter;
+      const matchSearch =
+        !q ||
+        b.reference.toLowerCase().includes(q) ||
         b.guestName.toLowerCase().includes(q) ||
-        b.id.toLowerCase().includes(q) ||
-        b.roomName.toLowerCase().includes(q) ||
-        b.roomNumber.includes(q);
-
-      const matchesStatus = filterStatus === "all" || b.status === filterStatus;
-
-      return matchesSearch && matchesStatus;
+        b.guestEmail.toLowerCase().includes(q) ||
+        b.roomName.toLowerCase().includes(q);
+      return matchStatus && matchSearch;
     });
-  }, [bookings, search, filterStatus]);
+  }, [bookings, statusFilter, search]);
 
-  const stats = useMemo(() => {
-    return {
+  const stats = useMemo(
+    () => ({
       total: bookings.length,
-      active: bookings.filter((b) => b.status === "checked_in").length,
-      arriving: bookings.filter((b) => b.status === "confirmed").length,
-      pending: bookings.filter((b) => b.status === "pending").length,
-    };
-  }, [bookings]);
+      pending: bookings.filter((b) => b.status === "PENDING").length,
+      confirmed: bookings.filter((b) => b.status === "CONFIRMED").length,
+      inHouse: bookings.filter((b) => b.status === "CHECKED_IN").length,
+      completed: bookings.filter((b) => b.status === "COMPLETED").length,
+    }),
+    [bookings]
+  );
 
-  const updateBookingStatus = (id: string, newStatus: BookingDetail["status"]) => {
-    setBookings((prev) =>
-      prev.map((b) => (b.id === id ? { ...b, status: newStatus } : b))
-    );
-    if (selectedBooking && selectedBooking.id === id) {
-      setSelectedBooking((prev) => (prev ? { ...prev, status: newStatus } : null));
+  const handleUpdate = async (
+    bookingId: number,
+    patch: { status?: Exclude<BookingStatus, "PENDING">; paymentStatus?: PaymentStatus }
+  ) => {
+    setBusyId(bookingId);
+    setError("");
+    try {
+      await updateHotelBookingStatus(numericId, bookingId, patch);
+      setBookings((prev) =>
+        prev.map((b) =>
+          b.bookingId === bookingId
+            ? {
+                ...b,
+                status: patch.status ?? b.status,
+                paymentStatus: patch.paymentStatus ?? b.paymentStatus,
+              }
+            : b
+        )
+      );
+      setSelected((prev) =>
+        prev && prev.bookingId === bookingId
+          ? {
+              ...prev,
+              status: patch.status ?? prev.status,
+              paymentStatus: patch.paymentStatus ?? prev.paymentStatus,
+            }
+          : prev
+      );
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBusyId(null);
     }
   };
 
+  if (loading) {
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-20 rounded-2xl bg-surface-container-high" />
+          ))}
+        </div>
+        <div className="h-64 rounded-[24px] bg-surface-container-high" />
+      </div>
+    );
+  }
+
+  if (signedOut) {
+    return (
+      <div className="rounded-[24px] border border-outline-variant bg-surface-container-low p-8 text-center">
+        <h2 className="text-lg font-black text-on-surface">Sign in required</h2>
+        <p className="mt-2 text-xs text-on-surface-variant">
+          Please sign in with your provider account to manage bookings.
+        </p>
+        <Link
+          href="/provider/login"
+          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#001a43] px-5 py-2.5 text-xs font-bold text-white"
+        >
+          Go to Provider Login
+        </Link>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* ── Summary Stats ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="rounded-[22px] border border-outline-variant bg-surface-container-low p-4 shadow-[0_8px_24px_rgba(0,26,67,0.03)]">
-          <div className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Total Bookings</div>
-          <div className="text-2xl font-black text-on-surface mt-1">{stats.total}</div>
-          <div className="text-[11px] text-on-surface-variant mt-0.5 font-medium">This billing cycle</div>
+    <div className="space-y-6">
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
+          {error}
         </div>
-        <div className="rounded-[22px] border border-outline-variant bg-surface-container-low p-4 shadow-[0_8px_24px_rgba(0,26,67,0.03)]">
-          <div className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Checked In Now</div>
-          <div className="text-2xl font-black text-[#001a43] dark:text-primary mt-1">{stats.active}</div>
-          <div className="text-[11px] text-on-surface-variant mt-0.5 font-medium">In-house guests</div>
+      )}
+
+      {/* ── KPI Summary ── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-2xl border border-outline-variant bg-surface-container-low p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+            Total Bookings
+          </div>
+          <div className="mt-1 text-2xl font-black text-on-surface">{stats.total}</div>
         </div>
-        <div className="rounded-[22px] border border-outline-variant bg-surface-container-low p-4 shadow-[0_8px_24px_rgba(0,26,67,0.03)]">
-          <div className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Upcoming Confirmed</div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{stats.arriving}</div>
-          <div className="text-[11px] text-on-surface-variant mt-0.5 font-medium">Arriving next 7 days</div>
+        <div className="rounded-2xl border border-outline-variant bg-surface-container-low p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+            Confirmed / Pending
+          </div>
+          <div className="mt-1 text-2xl font-black text-on-surface">
+            {stats.confirmed + stats.pending}
+          </div>
         </div>
-        <div className="rounded-[22px] border border-outline-variant bg-surface-container-low p-4 shadow-[0_8px_24px_rgba(0,26,67,0.03)]">
-          <div className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Pending Approvals</div>
-          <div className="text-2xl font-black text-amber-500 dark:text-amber-400 mt-1">{stats.pending}</div>
-          <div className="text-[11px] text-on-surface-variant mt-0.5 font-medium">Awaiting host review</div>
+        <div className="rounded-2xl border border-outline-variant bg-surface-container-low p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">
+            In-House (Checked In)
+          </div>
+          <div className="mt-1 text-2xl font-black text-on-surface">{stats.inHouse}</div>
+        </div>
+        <div className="rounded-2xl border border-outline-variant bg-surface-container-low p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+            Completed Stays
+          </div>
+          <div className="mt-1 text-2xl font-black text-on-surface">{stats.completed}</div>
         </div>
       </div>
 
-      {/* ── Filter & Search Toolbar ── */}
-      <div className="rounded-[24px] border border-outline-variant bg-surface-container-low p-4 sm:p-5 flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between shadow-[0_10px_30px_rgba(0,26,67,0.04)]">
-        <div className="relative flex-1 max-w-md">
-          <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]">
-            search
-          </span>
-          <input
-            type="text"
-            placeholder="Search by guest name, reservation ID, or room..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-11 pr-4 py-2.5 rounded-full bg-surface-container border border-outline-variant text-sm text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none focus:border-[#001a43] dark:focus:border-primary transition-colors"
-          />
-        </div>
-
-        {/* Status Filters */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-surface-container rounded-full border border-outline-variant">
-          {["all", "checked_in", "confirmed", "departing", "pending", "cancelled"].map((st) => (
+      {/* ── Filters & Search ── */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              ["ALL", "All"],
+              ["PENDING", "Pending"],
+              ["CONFIRMED", "Confirmed"],
+              ["CHECKED_IN", "Checked In"],
+              ["COMPLETED", "Completed"],
+              ["CANCELLED", "Cancelled"],
+            ] as const
+          ).map(([key, label]) => (
             <button
-              key={st}
-              onClick={() => setFilterStatus(st)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold capitalize transition-all cursor-pointer ${
-                filterStatus === st
-                  ? "bg-[#001a43] text-white shadow-sm dark:bg-primary dark:text-on-primary"
-                  : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
+              key={key}
+              type="button"
+              onClick={() => setStatusFilter(key)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                statusFilter === key
+                  ? "bg-[#001a43] text-white"
+                  : "bg-surface-container text-on-surface-variant border border-outline-variant"
               }`}
             >
-              {st === "all" ? "All Bookings" : st.replace("_", " ")}
+              {label}
             </button>
           ))}
         </div>
+
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search guest, ref, or room..."
+          className="rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 text-xs text-on-surface outline-none focus:border-[#001a43] w-full md:w-64"
+        />
       </div>
 
-      {/* ── Bookings Data Table ── */}
-      <div className="rounded-[24px] border border-outline-variant bg-surface-container-low overflow-hidden shadow-[0_10px_30px_rgba(0,26,67,0.04)]">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-outline-variant bg-surface-container/60 text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                <th className="py-3 px-4">Booking ID</th>
-                <th className="py-3 px-4">Guest Info</th>
-                <th className="py-3 px-4">Room &amp; Type</th>
-                <th className="py-3 px-4">Stay Dates</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">Payment</th>
-                <th className="py-3 px-4 text-right">Amount</th>
-                <th className="py-3 px-4 text-center">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-outline-variant">
-              {filteredBookings.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-on-surface-variant">
-                    <span className="material-symbols-outlined text-4xl block mb-2 text-on-surface-variant">
-                      event_busy
-                    </span>
-                    No reservations matching your criteria.
-                  </td>
+      {/* ── Bookings Table ── */}
+      <div className="bg-surface-container-low rounded-[24px] p-5 border border-outline-variant shadow-[0_10px_30px_rgba(0,26,67,0.04)]">
+        {filtered.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-outline-variant bg-surface-container/40 px-6 py-12 text-center">
+            <span className="material-symbols-outlined text-4xl text-on-surface-variant/60">
+              event_note
+            </span>
+            <h3 className="mt-2 text-sm font-black text-on-surface">
+              {bookings.length === 0 ? "No reservations yet" : "No reservations match your filter"}
+            </h3>
+            <p className="mt-1 text-xs text-on-surface-variant">
+              Reservations booked by travelers will appear here in real time.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-outline-variant text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                  <th className="py-3 pr-4">Reference &amp; Guest</th>
+                  <th className="py-3 px-4">Room &amp; Guests</th>
+                  <th className="py-3 px-4">Stay Dates</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Payment</th>
+                  <th className="py-3 pl-4 text-right">Actions</th>
                 </tr>
-              ) : (
-                filteredBookings.map((b) => {
-                  const st = statusStyles[b.status];
+              </thead>
+              <tbody className="divide-y divide-outline-variant/60 text-xs">
+                {filtered.map((b) => {
+                  const st = statusBadge[b.status];
+                  const pay = paymentBadge[b.paymentStatus];
+                  const busy = busyId === b.bookingId;
                   return (
                     <tr
-                      key={b.id}
-                      className="group hover:bg-surface-container/60 transition-colors"
+                      key={b.bookingId}
+                      className="hover:bg-surface-container/40 transition-colors"
                     >
-                      <td className="py-3.5 px-4 font-mono text-xs font-bold text-[#001a43] dark:text-primary">
-                        {b.id}
-                      </td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 pr-4">
+                        <div className="font-mono text-[11px] font-bold text-[#c9a227]">
+                          {b.reference}
+                        </div>
                         <div className="font-bold text-on-surface">{b.guestName}</div>
-                        <div className="text-[11px] text-on-surface-variant">{b.guestCountry}</div>
+                        <div className="text-[11px] text-on-surface-variant">
+                          {b.guestCountry} · {b.guestPhone}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-on-surface">Room {b.roomNumber}</div>
-                        <div className="text-[11px] text-on-surface-variant">{b.roomType}</div>
+                        <div className="font-semibold text-on-surface">{b.roomName}</div>
+                        <div className="text-[11px] text-on-surface-variant">
+                          {b.adults} Adult{b.adults > 1 ? "s" : ""}
+                          {b.children > 0 ? `, ${b.children} Child` : ""} · {b.mealPlan}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="text-xs text-on-surface font-semibold">
+                        <div className="font-semibold text-on-surface">
                           {b.checkIn} → {b.checkOut}
                         </div>
-                        <div className="text-[11px] text-on-surface-variant font-medium">
-                          {b.nights} nights · {b.guestsCount} guests
+                        <div className="text-[11px] text-on-surface-variant">
+                          {b.nights} Night{b.nights > 1 ? "s" : ""}
                         </div>
                       </td>
                       <td className="py-3.5 px-4">
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${st.pill}`}
+                          className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border ${st.style}`}
                         >
-                          <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
                           {st.label}
                         </span>
                       </td>
                       <td className="py-3.5 px-4">
+                        <div className="font-bold text-on-surface">{formatLkr(b.totalAmount)}</div>
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${paymentStyles[b.paymentStatus]}`}
+                          className={`inline-flex mt-0.5 px-2 py-0.5 rounded-md text-[10px] font-bold ${pay.style}`}
                         >
-                          {b.paymentStatus.replace("_", " ")}
+                          {pay.label}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-right font-black text-on-surface">
-                        {b.totalAmount}
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            onClick={() => setSelectedBooking(b)}
-                            className="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
-                            title="View Booking Details"
-                          >
-                            <span className="material-symbols-outlined text-[18px]">
-                              visibility
-                            </span>
-                          </button>
-                          {b.status === "confirmed" && (
+                      <td className="py-3.5 pl-4 text-right">
+                        <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
+                          {b.status === "PENDING" && (
                             <button
-                              onClick={() => updateBookingStatus(b.id, "checked_in")}
-                              className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#001a43] text-white hover:bg-[#002766] transition-colors dark:bg-primary dark:text-on-primary cursor-pointer"
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleUpdate(b.bookingId, { status: "CONFIRMED" })}
+                              className="px-2.5 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] font-bold hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                            >
+                              Confirm
+                            </button>
+                          )}
+                          {(b.status === "PENDING" || b.status === "CONFIRMED") && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleUpdate(b.bookingId, { status: "CHECKED_IN" })}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#001a43] text-white text-[11px] font-bold hover:bg-[#022d6f] disabled:opacity-50 cursor-pointer"
                             >
                               Check In
                             </button>
                           )}
-                          {b.status === "checked_in" && (
+                          {b.status === "CHECKED_IN" && (
                             <button
-                              onClick={() => updateBookingStatus(b.id, "departing")}
-                              className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#c9a227] text-[#001a43] hover:bg-[#d8b030] transition-colors cursor-pointer"
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                handleUpdate(b.bookingId, {
+                                  status: "COMPLETED",
+                                  paymentStatus: "PAID",
+                                })
+                              }
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
                             >
                               Check Out
                             </button>
                           )}
+                          {b.paymentStatus !== "PAID" && b.status !== "CANCELLED" && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleUpdate(b.bookingId, { paymentStatus: "PAID" })}
+                              className="px-2.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container text-on-surface text-[11px] font-bold hover:bg-surface-container-high disabled:opacity-50 cursor-pointer"
+                            >
+                              Mark Paid
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSelected(b)}
+                            className="px-2.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container text-on-surface text-[11px] font-bold hover:bg-surface-container-high cursor-pointer"
+                          >
+                            Voucher
+                          </button>
                         </div>
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
-      {/* ── Detail Modal Drawer ── */}
-      {selectedBooking && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-[26px] border border-outline-variant bg-surface-container-low p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-outline-variant pb-4">
+      {/* ── Booking Detail Modal ── */}
+      {selected && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-[24px] border border-outline-variant bg-white dark:bg-[#0f172a] p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-outline-variant pb-3">
               <div>
-                <span className="text-xs font-mono text-[#001a43] dark:text-primary font-bold">
-                  {selectedBooking.id}
-                </span>
-                <h3 className="text-lg font-black text-on-surface mt-0.5">Reservation Details</h3>
+                <div className="font-mono text-[11px] font-bold text-[#c9a227]">
+                  {selected.reference}
+                </div>
+                <h3 className="text-lg font-black text-on-surface">{selected.guestName}</h3>
               </div>
               <button
-                onClick={() => setSelectedBooking(null)}
-                className="p-1.5 text-on-surface-variant hover:text-on-surface rounded-full hover:bg-surface-container cursor-pointer"
+                type="button"
+                onClick={() => setSelected(null)}
+                className="text-on-surface-variant hover:text-on-surface cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[20px]">close</span>
+                <span className="material-symbols-outlined">close</span>
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 text-xs">
-              <div className="rounded-2xl bg-surface-container p-3.5 border border-outline-variant">
-                <span className="text-on-surface-variant uppercase text-[10px] font-bold">Guest Name</span>
-                <div className="font-bold text-on-surface text-sm mt-0.5">
-                  {selectedBooking.guestName}
-                </div>
-                <div className="text-on-surface-variant mt-0.5">{selectedBooking.guestEmail}</div>
-                <div className="text-on-surface-variant">{selectedBooking.guestPhone}</div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className="text-on-surface-variant">Email</div>
+                <div className="font-bold text-on-surface">{selected.guestEmail}</div>
               </div>
-
-              <div className="rounded-2xl bg-surface-container p-3.5 border border-outline-variant">
-                <span className="text-on-surface-variant uppercase text-[10px] font-bold">Room Allocated</span>
-                <div className="font-bold text-on-surface text-sm mt-0.5">
-                  Room {selectedBooking.roomNumber}
+              <div>
+                <div className="text-on-surface-variant">Phone</div>
+                <div className="font-bold text-on-surface">{selected.guestPhone}</div>
+              </div>
+              <div>
+                <div className="text-on-surface-variant">Room</div>
+                <div className="font-bold text-on-surface">
+                  {selected.roomName} ({selected.roomType})
                 </div>
-                <div className="text-on-surface-variant mt-0.5">{selectedBooking.roomName}</div>
-                <div className="text-on-surface-variant">{selectedBooking.roomType}</div>
+              </div>
+              <div>
+                <div className="text-on-surface-variant">Stay</div>
+                <div className="font-bold text-on-surface">
+                  {selected.checkIn} → {selected.checkOut} ({selected.nights} nights)
+                </div>
               </div>
             </div>
 
-            <div className="rounded-2xl bg-surface-container p-3.5 border border-outline-variant text-xs space-y-2">
-              <div className="flex justify-between">
-                <span className="text-on-surface-variant">Stay Period:</span>
-                <span className="font-semibold text-on-surface">
-                  {selectedBooking.checkIn} to {selectedBooking.checkOut} ({selectedBooking.nights}{" "}
-                  nights)
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-on-surface-variant">Guests:</span>
-                <span className="font-semibold text-on-surface">
-                  {selectedBooking.guestsCount} Persons
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-on-surface-variant">Total Bill:</span>
-                <span className="font-black text-on-surface text-sm">
-                  {selectedBooking.totalAmount}
-                </span>
-              </div>
-            </div>
-
-            {selectedBooking.specialRequests && (
-              <div className="rounded-2xl bg-surface-container p-3.5 border border-outline-variant text-xs">
-                <span className="font-bold text-[#001a43] dark:text-primary block mb-1">Guest Special Requests:</span>
-                <p className="text-on-surface-variant italic">{selectedBooking.specialRequests}</p>
+            {selected.specialRequests && (
+              <div className="rounded-xl bg-surface-container p-3 border border-outline-variant">
+                <div className="font-bold text-on-surface-variant mb-1">Special Requests</div>
+                <div className="text-on-surface">{selected.specialRequests}</div>
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-outline-variant">
+            <div className="rounded-xl bg-surface-container p-4 border border-outline-variant space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-on-surface-variant">
+                  Base ({formatLkr(selected.nightlyRate)} × {selected.nights} nights)
+                </span>
+                <span className="font-semibold text-on-surface">
+                  {formatLkr(selected.baseTotal)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-on-surface-variant">Service Charge (10%)</span>
+                <span className="font-semibold text-on-surface">
+                  {formatLkr(selected.serviceCharge)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-on-surface-variant">Tourism Levy (2.5%)</span>
+                <span className="font-semibold text-on-surface">{formatLkr(selected.tax)}</span>
+              </div>
+              <div className="flex justify-between border-t border-outline-variant pt-2 text-sm font-black text-on-surface">
+                <span>Total</span>
+                <span>{formatLkr(selected.totalAmount)}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              {selected.status !== "CANCELLED" && selected.status !== "COMPLETED" ? (
+                <button
+                  type="button"
+                  disabled={busyId === selected.bookingId}
+                  onClick={() => handleUpdate(selected.bookingId, { status: "CANCELLED" })}
+                  className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 font-bold hover:bg-red-100 cursor-pointer"
+                >
+                  Cancel Booking
+                </button>
+              ) : (
+                <span />
+              )}
               <button
-                onClick={() => setSelectedBooking(null)}
-                className="px-4 py-2 rounded-xl text-xs font-bold border border-outline-variant text-on-surface hover:bg-surface-container cursor-pointer"
+                type="button"
+                onClick={() => setSelected(null)}
+                className="px-5 py-2 rounded-xl bg-[#001a43] text-white font-bold cursor-pointer"
               >
                 Close
               </button>
-              {selectedBooking.status === "confirmed" && (
-                <button
-                  onClick={() => updateBookingStatus(selectedBooking.id, "checked_in")}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-[#001a43] text-white hover:bg-[#002766] dark:bg-primary dark:text-on-primary shadow-sm cursor-pointer"
-                >
-                  Confirm Check In
-                </button>
-              )}
             </div>
           </div>
         </div>

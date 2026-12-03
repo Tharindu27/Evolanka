@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard, type AuthRequest } from '../common/guards/jwt-auth.guard';
 import {
+  CreateHotelBookingDto,
   CreateHotelFacilityDto,
   CreateHotelPackageDto,
   CreateHotelRoomDto,
@@ -33,6 +34,13 @@ import { HotelsService } from './hotels.service';
 const providerId = (req: AuthRequest) => {
   if (req.user.role !== 'provider') {
     throw new ForbiddenException('Only service provider accounts can register or manage hotels');
+  }
+  return req.user.id;
+};
+
+const touristId = (req: AuthRequest) => {
+  if (req.user.role !== 'tourist') {
+    throw new ForbiddenException('Sign in with a traveler account to book a hotel');
   }
   return req.user.id;
 };
@@ -67,6 +75,16 @@ export class HotelsController {
     return this.hotels.getOverview(providerId(req), hotelId);
   }
 
+  @Get('me/:hotelId/bookings')
+  listBookings(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.hotels.listBookings(providerId(req), hotelId, { status, search });
+  }
+
   @Patch('me/:hotelId/bookings/:bookingId/status')
   updateBookingStatus(
     @Req() req: AuthRequest,
@@ -74,7 +92,7 @@ export class HotelsController {
     @Param('bookingId', ParseIntPipe) bookingId: number,
     @Body() dto: UpdateHotelBookingStatusDto,
   ) {
-    return this.hotels.updateBookingStatus(providerId(req), hotelId, bookingId, dto.status);
+    return this.hotels.updateBookingStatus(providerId(req), hotelId, bookingId, dto);
   }
 
   @Get('me/:hotelId/rooms')
@@ -193,6 +211,27 @@ export class HotelsController {
     @Param('packageId', ParseIntPipe) packageId: number,
   ) {
     return this.hotels.deletePackage(providerId(req), hotelId, packageId);
+  }
+}
+
+@Controller('hotel-bookings')
+@UseGuards(JwtAuthGuard)
+export class TouristHotelBookingsController {
+  constructor(private readonly hotels: HotelsService) {}
+
+  @Post()
+  create(@Req() req: AuthRequest, @Body() dto: CreateHotelBookingDto) {
+    return this.hotels.createTouristBooking(touristId(req), dto);
+  }
+
+  @Get('mine')
+  mine(@Req() req: AuthRequest) {
+    return this.hotels.listTouristBookings(touristId(req));
+  }
+
+  @Patch(':id/cancel')
+  cancel(@Req() req: AuthRequest, @Param('id', ParseIntPipe) id: number) {
+    return this.hotels.cancelTouristBooking(touristId(req), id);
   }
 }
 
