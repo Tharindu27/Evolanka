@@ -2,11 +2,32 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { rentalProviders, rentalProvinces, type RentalFleetIcon, type RentalProvider } from '@/data/rentals';
+import { fetchPublicRentals } from '@/lib/rentals-api';
 
 const PAGE_SIZE = 6;
-const allDistricts = [...new Set(rentalProviders.map((provider) => provider.district))].sort();
+
+// The directory shows a registered rental's real logo (or none yet) alongside static sample providers,
+// which always have a bundled image — so only the directory's display type allows a null image.
+type DirectoryProvider = Omit<RentalProvider, 'image'> & { image: string | null };
+
+// Converts a live registered rental service into the directory's display shape; it has no fleet
+// inventory yet, so "View Fleet" is disabled until a real per-vehicle catalog exists.
+const toRentalProvider = (rental: Awaited<ReturnType<typeof fetchPublicRentals>>[number]): DirectoryProvider => ({
+  id: `registered-${rental.id}`,
+  name: rental.companyName,
+  province: rental.province,
+  district: rental.district,
+  location: `${rental.province} Province, ${rental.city}`,
+  rating: rental.rating,
+  description: rental.description,
+  image: rental.logoUrl,
+  badge: { label: 'New on EVOLANKA', tone: 'new' },
+  fleet: [],
+  actionLabel: 'View Rates',
+  profileAvailable: false,
+});
 
 export function VehicleIcon({ icon }: { icon: RentalFleetIcon }) {
   const vehicleShapes: Record<RentalFleetIcon, ReactNode> = {
@@ -56,17 +77,27 @@ export function VehicleIcon({ icon }: { icon: RentalFleetIcon }) {
   );
 }
 
-function RentalCard({ provider }: { provider: RentalProvider }) {
+function RentalCard({ provider }: { provider: DirectoryProvider }) {
   return (
     <article className="rental-provider-card">
       <div className="rental-card-image-wrap">
-        <Image
-          src={provider.image}
-          alt={`${provider.name} rental fleet`}
-          fill
-          sizes="(max-width: 700px) 100vw, (max-width: 1100px) 50vw, 33vw"
-          className="rental-card-image"
-        />
+        {provider.image ? (
+          <Image
+            src={provider.image}
+            alt={`${provider.name} rental fleet`}
+            fill
+            sizes="(max-width: 700px) 100vw, (max-width: 1100px) 50vw, 33vw"
+            className="rental-card-image"
+            unoptimized={provider.image.startsWith('http')}
+          />
+        ) : (
+          <div
+            className="flex h-full w-full items-center justify-center bg-[#e4eaf4] text-5xl font-black text-[#001a43]/40"
+            aria-hidden="true"
+          >
+            {provider.name.charAt(0).toUpperCase()}
+          </div>
+        )}
         {provider.badge ? (
           <span className={`rental-provider-badge rental-provider-badge-${provider.badge.tone}`}>{provider.badge.label}</span>
         ) : null}
@@ -75,12 +106,14 @@ function RentalCard({ provider }: { provider: RentalProvider }) {
       <div className="rental-provider-content">
         <div className="rental-provider-heading">
           <h2>{provider.name}</h2>
-          <span className="rental-provider-rating" aria-label={`Rated ${provider.rating} out of 5`}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="rental-star-icon">
-              <path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9z" />
-            </svg>
-            {provider.rating.toFixed(1)}
-          </span>
+          {provider.rating > 0 ? (
+            <span className="rental-provider-rating" aria-label={`Rated ${provider.rating} out of 5`}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="rental-star-icon">
+                <path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9z" />
+              </svg>
+              {provider.rating.toFixed(1)}
+            </span>
+          ) : null}
         </div>
 
         <p className="rental-provider-location">
@@ -93,14 +126,16 @@ function RentalCard({ provider }: { provider: RentalProvider }) {
 
         <p className="rental-provider-description">{provider.description}</p>
 
-        <ul className="rental-fleet-list" aria-label={`${provider.name} fleet`}>
-          {provider.fleet.map((item) => (
-            <li key={item.label} className="rental-fleet-item">
-              <VehicleIcon icon={item.icon} />
-              <span>{item.label}</span>
-            </li>
-          ))}
-        </ul>
+        {provider.fleet.length > 0 ? (
+          <ul className="rental-fleet-list" aria-label={`${provider.name} fleet`}>
+            {provider.fleet.map((item) => (
+              <li key={item.label} className="rental-fleet-item">
+                <VehicleIcon icon={item.icon} />
+                <span>{item.label}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
 
         {provider.profileAvailable ? (
           <Link href={`/rentals/${provider.id}`} className="rental-provider-action">
@@ -130,19 +165,36 @@ export default function RentalDirectory() {
   const [appliedProvince, setAppliedProvince] = useState(rentalProvinces[0]);
   const [appliedDistrict, setAppliedDistrict] = useState('All Districts');
   const [page, setPage] = useState(1);
+  const [liveProviders, setLiveProviders] = useState<DirectoryProvider[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicRentals()
+      .then((rentals) => {
+        if (active) setLiveProviders(rentals.map(toRentalProvider));
+      })
+      .catch(() => {
+        // The directory simply shows the sample providers when live registrations can't be loaded.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const allProviders = useMemo(() => [...liveProviders, ...rentalProviders], [liveProviders]);
 
   const districtOptions = useMemo(() => {
     const districts = province === 'All Provinces'
-      ? allDistricts
-      : [...new Set(rentalProviders.filter((provider) => provider.province === province).map((provider) => provider.district))].sort();
+      ? [...new Set(allProviders.map((provider) => provider.district))].sort()
+      : [...new Set(allProviders.filter((provider) => provider.province === province).map((provider) => provider.district))].sort();
 
     return ['All Districts', ...districts];
-  }, [province]);
+  }, [province, allProviders]);
 
   const filteredProviders = useMemo(() => {
     const normalizedQuery = appliedQuery.trim().toLowerCase();
 
-    return rentalProviders.filter((provider) => {
+    return allProviders.filter((provider) => {
       const matchesProvince = appliedProvince === 'All Provinces' || provider.province === appliedProvince;
       const matchesDistrict = appliedDistrict === 'All Districts' || provider.district === appliedDistrict;
       const matchesQuery =
@@ -154,7 +206,7 @@ export default function RentalDirectory() {
 
       return matchesProvince && matchesDistrict && matchesQuery;
     });
-  }, [appliedDistrict, appliedProvince, appliedQuery]);
+  }, [allProviders, appliedDistrict, appliedProvince, appliedQuery]);
 
   const totalPages = Math.ceil(filteredProviders.length / PAGE_SIZE);
   const pageProviders = filteredProviders.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);

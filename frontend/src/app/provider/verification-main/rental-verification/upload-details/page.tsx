@@ -5,10 +5,12 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { provinceDistricts } from '@/data/provider-verification-data/sri-lanka-regions';
+import { getErrorMessage, getToken } from '@/lib/api';
 import {
   RENTAL_REGISTRATION_STORAGE_KEY,
   type GuideRegistrationSummary,
 } from '@/lib/guide-registration';
+import { submitRentalApplication, type RentalDocumentType } from '@/lib/rentals-api';
 
 const inputClass =
   'w-full rounded-xl border border-[#dce3f1] bg-white px-4 py-3 text-sm text-[#001a43] outline-none transition placeholder:text-[#8a93a8] focus:border-[#001a43] focus:ring-2 focus:ring-[#001a43]/10 disabled:cursor-not-allowed disabled:bg-[#f5f7fc] disabled:text-[#8a93a8]';
@@ -115,23 +117,83 @@ export default function RentalVerificationPage() {
   const [district, setDistrict] = useState('');
   const [logo, setLogo] = useState<File | null>(null);
   const [registrationDoc, setRegistrationDoc] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  const [fullName, setFullName] = useState('');
+  const [nicOrBr, setNicOrBr] = useState('');
+  const [email, setEmail] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [directorDetails, setDirectorDetails] = useState('');
+  const [companyAddress, setCompanyAddress] = useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [emergencyName, setEmergencyName] = useState('');
+  const [emergencyPhone, setEmergencyPhone] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [bankBranch, setBankBranch] = useState('');
+  const [accountHolder, setAccountHolder] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [sltdaRegNumber, setSltdaRegNumber] = useState('');
 
   const districts = province ? provinceDistricts[province] : [];
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setError('');
 
-    const uploads = [
-      { id: 'logo', file: logo },
-      { id: 'registration', file: registrationDoc },
-    ];
-    const summary: GuideRegistrationSummary = {
-      reference: `EVO-TR-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`,
-      documents: uploads.flatMap(({ id, file }) => (file ? [{ id, name: file.name, size: file.size }] : [])),
-    };
+    if (!getToken('provider')) {
+      setError('Please sign in to your service provider account before submitting.');
+      return;
+    }
 
-    sessionStorage.setItem(RENTAL_REGISTRATION_STORAGE_KEY, JSON.stringify(summary));
-    router.push('/provider/verification-main/rental-verification/complete');
+    setSubmitting(true);
+    try {
+      const rental = await submitRentalApplication(
+        {
+          fullName,
+          nicOrBr: nicOrBr || undefined,
+          email,
+          mobile,
+          whatsapp: whatsapp || undefined,
+          companyName,
+          directorDetails: directorDetails || undefined,
+          companyAddress: companyAddress || undefined,
+          address,
+          province,
+          district,
+          city,
+          emergencyName: emergencyName || undefined,
+          emergencyPhone: emergencyPhone || undefined,
+          bankName: bankName || undefined,
+          bankBranch: bankBranch || undefined,
+          accountHolder: accountHolder || undefined,
+          accountNumber: accountNumber || undefined,
+          sltdaRegNumber: sltdaRegNumber || undefined,
+        },
+        {
+          logo: logo ?? undefined,
+          registration: registrationDoc ?? undefined,
+        } as Partial<Record<RentalDocumentType, File>>,
+      );
+
+      const uploads = [
+        { id: 'logo', file: logo },
+        { id: 'registration', file: registrationDoc },
+      ];
+      const summary: GuideRegistrationSummary = {
+        reference: rental.reference,
+        documents: uploads.flatMap(({ id, file }) => (file ? [{ id, name: file.name, size: file.size }] : [])),
+      };
+
+      sessionStorage.setItem(RENTAL_REGISTRATION_STORAGE_KEY, JSON.stringify(summary));
+      router.push('/provider/verification-main/rental-verification/complete');
+    } catch (submitError) {
+      setError(getErrorMessage(submitError));
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -174,31 +236,83 @@ export default function RentalVerificationPage() {
         >
           <Section icon="👤" title="Personal Details">
             <Field label="Full Name" required>
-              <input type="text" required placeholder="Enter your full name" className={inputClass} />
+              <input
+                type="text"
+                required
+                value={fullName}
+                onChange={(event) => setFullName(event.target.value)}
+                placeholder="Enter your full name"
+                className={inputClass}
+              />
             </Field>
             <Field label="NIC / Passport / BR Number">
-              <input type="text" placeholder="NIC, Passport or BR number" className={inputClass} />
+              <input
+                type="text"
+                value={nicOrBr}
+                onChange={(event) => setNicOrBr(event.target.value)}
+                placeholder="NIC, Passport or BR number"
+                className={inputClass}
+              />
             </Field>
             <Field label="Email" required>
-              <input type="email" required placeholder="you@example.com" className={inputClass} />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="you@example.com"
+                className={inputClass}
+              />
             </Field>
             <Field label="Mobile Number" required>
-              <input type="tel" required placeholder="+94 7X XXX XXXX" className={inputClass} />
+              <input
+                type="tel"
+                required
+                value={mobile}
+                onChange={(event) => setMobile(event.target.value)}
+                placeholder="+94 7X XXX XXXX"
+                className={inputClass}
+              />
             </Field>
             <Field label="WhatsApp Number">
-              <input type="tel" placeholder="+94 7X XXX XXXX" className={inputClass} />
+              <input
+                type="tel"
+                value={whatsapp}
+                onChange={(event) => setWhatsapp(event.target.value)}
+                placeholder="+94 7X XXX XXXX"
+                className={inputClass}
+              />
             </Field>
           </Section>
 
           <Section icon="🏢" title="Company Details">
             <Field label="Company Name" required>
-              <input type="text" required placeholder="Enter company name" className={inputClass} />
+              <input
+                type="text"
+                required
+                value={companyName}
+                onChange={(event) => setCompanyName(event.target.value)}
+                placeholder="Enter company name"
+                className={inputClass}
+              />
             </Field>
             <Field label="Director / Owner Details">
-              <input type="text" placeholder="Director or owner name/details" className={inputClass} />
+              <input
+                type="text"
+                value={directorDetails}
+                onChange={(event) => setDirectorDetails(event.target.value)}
+                placeholder="Director or owner name/details"
+                className={inputClass}
+              />
             </Field>
             <Field label="Company Address" className="md:col-span-2">
-              <input type="text" placeholder="Enter company address" className={inputClass} />
+              <input
+                type="text"
+                value={companyAddress}
+                onChange={(event) => setCompanyAddress(event.target.value)}
+                placeholder="Enter company address"
+                className={inputClass}
+              />
             </Field>
             <div className="md:col-span-2">
               <span className={labelClass}>Company Logo</span>
@@ -210,7 +324,14 @@ export default function RentalVerificationPage() {
 
           <Section icon="📍" title="Address & Location">
             <Field label="Address" required>
-              <input type="text" required placeholder="Enter your address" className={inputClass} />
+              <input
+                type="text"
+                required
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
+                placeholder="Enter your address"
+                className={inputClass}
+              />
             </Field>
             <Field label="Province" required>
               <select
@@ -251,6 +372,8 @@ export default function RentalVerificationPage() {
                 type="text"
                 required
                 disabled={!district}
+                value={city}
+                onChange={(event) => setCity(event.target.value)}
                 placeholder={district ? 'Enter city' : 'Select a district first'}
                 className={inputClass}
               />
@@ -259,31 +382,74 @@ export default function RentalVerificationPage() {
 
           <Section icon="📞" title="Emergency Contact" subtitle="Someone we can reach if we can't reach you.">
             <Field label="Contact Name">
-              <input type="text" placeholder="Emergency contact name" className={inputClass} />
+              <input
+                type="text"
+                value={emergencyName}
+                onChange={(event) => setEmergencyName(event.target.value)}
+                placeholder="Emergency contact name"
+                className={inputClass}
+              />
             </Field>
             <Field label="Contact Number">
-              <input type="tel" placeholder="Emergency contact number" className={inputClass} />
+              <input
+                type="tel"
+                value={emergencyPhone}
+                onChange={(event) => setEmergencyPhone(event.target.value)}
+                placeholder="Emergency contact number"
+                className={inputClass}
+              />
             </Field>
           </Section>
 
           <Section icon="🏦" title="Bank Details" subtitle="Used for payouts. Kept private and secure.">
             <Field label="Bank Name">
-              <input type="text" placeholder="Bank name" className={inputClass} />
+              <input
+                type="text"
+                value={bankName}
+                onChange={(event) => setBankName(event.target.value)}
+                placeholder="Bank name"
+                className={inputClass}
+              />
             </Field>
             <Field label="Bank Branch">
-              <input type="text" placeholder="Branch name" className={inputClass} />
+              <input
+                type="text"
+                value={bankBranch}
+                onChange={(event) => setBankBranch(event.target.value)}
+                placeholder="Branch name"
+                className={inputClass}
+              />
             </Field>
             <Field label="Account Holder Name">
-              <input type="text" placeholder="Account holder name" className={inputClass} />
+              <input
+                type="text"
+                value={accountHolder}
+                onChange={(event) => setAccountHolder(event.target.value)}
+                placeholder="Account holder name"
+                className={inputClass}
+              />
             </Field>
             <Field label="Account Number">
-              <input type="text" inputMode="numeric" placeholder="Account number" className={inputClass} />
+              <input
+                type="text"
+                inputMode="numeric"
+                value={accountNumber}
+                onChange={(event) => setAccountNumber(event.target.value)}
+                placeholder="Account number"
+                className={inputClass}
+              />
             </Field>
           </Section>
 
           <Section icon="🛡" title="SLTDA Registration">
             <Field label="Registration Number">
-              <input type="text" placeholder="SLTDA registration number" className={inputClass} />
+              <input
+                type="text"
+                value={sltdaRegNumber}
+                onChange={(event) => setSltdaRegNumber(event.target.value)}
+                placeholder="SLTDA registration number"
+                className={inputClass}
+              />
             </Field>
             <div>
               <span className={labelClass}>Registration Document</span>
@@ -296,13 +462,18 @@ export default function RentalVerificationPage() {
             </div>
           </Section>
 
+          {error && (
+            <p className="rounded-xl border border-[#f3c6c6] bg-[#fdf2f2] px-4 py-3 text-sm text-[#b42318]">{error}</p>
+          )}
+
           <div>
             <button
               type="submit"
-              className="btn-primary flex w-full items-center justify-center gap-2 rounded-xl px-6 py-4 text-sm font-bold shadow-lg shadow-[#001a43]/15 transition hover:-translate-y-0.5"
+              disabled={submitting}
+              className="btn-primary flex w-full items-center justify-center gap-2 rounded-xl px-6 py-4 text-sm font-bold shadow-lg shadow-[#001a43]/15 transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Submit
-              <span>→</span>
+              {submitting ? 'Submitting…' : 'Submit'}
+              {!submitting && <span>→</span>}
             </button>
             <p className="mt-3 flex items-center justify-center gap-2 text-center text-xs text-[#6c7387]">
               <span>🔒</span>
