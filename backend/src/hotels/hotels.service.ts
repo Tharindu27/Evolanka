@@ -9,6 +9,7 @@ import {
   CreateHotelBookingDto,
   CreateHotelFacilityDto,
   CreateHotelPackageDto,
+  CreateHotelReviewDto,
   CreateHotelRoomDto,
   HotelInputDto,
   UpdateHotelAmenitiesPolicyDto,
@@ -819,6 +820,135 @@ export class HotelsService {
 
     await this.prisma.hotelPackage.delete({ where: { packageId } });
     return { deleted: true, packageId };
+  }
+
+  async listReviews(providerId: number, hotelId: number) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true, name: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const reviews = await this.prisma.hotelReview.findMany({
+      where: { hotelId },
+      include: {
+        tourist: { select: { name: true, country: true } },
+        booking: {
+          select: {
+            checkIn: true,
+            checkOut: true,
+            room: { select: { name: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const totalReviews = reviews.length;
+    const averageRating = totalReviews
+      ? Number((reviews.reduce((sum, r) => sum + r.rating, 0) / totalReviews).toFixed(1))
+      : 0;
+    const repliedCount = reviews.filter((r) => Boolean(r.reply)).length;
+    const needsReplyCount = totalReviews - repliedCount;
+
+    const starDistribution = [5, 4, 3, 2, 1].map((star) => {
+      const count = reviews.filter((r) => r.rating === star).length;
+      const percentage = totalReviews ? Math.round((count / totalReviews) * 100) : 0;
+      return { star, count, percentage };
+    });
+
+    const categoryKeys = ['cleanliness', 'service', 'location', 'value'] as const;
+    const categoryAverages: Record<string, number> = {};
+    for (const key of categoryKeys) {
+      const values = reviews
+        .map((r) => (r.categoryScores as Record<string, unknown> | null)?.[key])
+        .map((v) => Number(v))
+        .filter((v) => Number.isFinite(v) && v > 0);
+      categoryAverages[key] = values.length
+        ? Number((values.reduce((s, v) => s + v, 0) / values.length).toFixed(1))
+        : averageRating;
+    }
+
+    return {
+      hotelId: hotel.hotelId,
+      hotelName: hotel.name,
+      summary: {
+        averageRating,
+        totalReviews,
+        repliedCount,
+        needsReplyCount,
+        starDistribution,
+        categoryAverages,
+      },
+      reviews: reviews.map((r) => ({
+        reviewId: r.reviewId,
+        bookingId: r.bookingId,
+        rating: r.rating,
+        title: r.title,
+        comment: r.comment,
+        categoryScores: (r.categoryScores ?? null) as Record<string, number> | null,
+        guestName: r.tourist.name,
+        guestCountry: r.tourist.country,
+        roomName: r.booking.room.name,
+        stayDate: `${r.booking.checkIn} – ${r.booking.checkOut}`,
+        reply: r.reply,
+        repliedAt: r.repliedAt,
+        createdAt: r.createdAt,
+      })),
+    };
+  }
+
+  async replyToReview(providerId: number, hotelId: number, reviewId: number, reply: string) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const review = await this.prisma.hotelReview.findFirst({ where: { reviewId, hotelId } });
+    if (!review) throw new NotFoundException('Review not found');
+
+    return this.prisma.hotelReview.update({
+      where: { reviewId },
+      data: { reply: reply.trim(), repliedAt: new Date() },
+    });
+  }
+
+  async createTouristReview(touristId: number, bookingId: number, dto: CreateHotelReviewDto) {
+    const booking = await this.prisma.hotelBooking.findFirst({
+      where: { bookingId, touristId },
+      include: { review: true },
+    });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (booking.status !== 'COMPLETED') {
+      throw new BadRequestException('You can only review a completed stay');
+    }
+    if (booking.review) {
+      throw new BadRequestException('You have already reviewed this booking');
+    }
+
+    return this.prisma.hotelReview.create({
+      data: {
+        bookingId,
+        hotelId: booking.hotelId,
+        touristId,
+        rating: dto.rating,
+        title: clean(dto.title),
+        comment: dto.comment.trim(),
+        categoryScores: dto.categoryScores ? (dto.categoryScores as Prisma.InputJsonValue) : undefined,
+      },
+    });
+  }
+
+  async publicReviews(hotelId: number) {
+    return this.prisma.hotelReview.findMany({
+      where: { hotelId },
+      include: {
+        tourist: { select: { name: true, country: true } },
+        booking: { select: { checkIn: true, checkOut: true, room: { select: { name: true } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
   async listPublic(filters?: { district?: string; category?: string; search?: string }) {

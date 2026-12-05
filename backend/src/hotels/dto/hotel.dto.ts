@@ -372,6 +372,34 @@ export class CreateHotelBookingDto {
   paymentStatus?: HotelPaymentStatusType;
 }
 
+export class CreateHotelReviewDto {
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  rating: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  title?: string;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(2000)
+  comment: string;
+
+  @IsOptional()
+  @IsObject()
+  categoryScores?: Record<string, number>;
+}
+
+export class ReplyHotelReviewDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(1500)
+  reply: string;
+}
+
 export const HOTEL_ROOM_STATUSES = ['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'] as const;
 export type HotelRoomStatusType = (typeof HOTEL_ROOM_STATUSES)[number];
 

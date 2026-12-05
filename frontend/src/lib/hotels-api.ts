@@ -548,6 +548,52 @@ export async function deleteHotelPackage(hotelId: number, packageId: number) {
   return data;
 }
 
+export type HotelReviewRecord = {
+  reviewId: number;
+  bookingId: number;
+  rating: number;
+  title: string | null;
+  comment: string;
+  categoryScores: Record<string, number> | null;
+  guestName: string;
+  guestCountry: string;
+  roomName: string;
+  stayDate: string;
+  reply: string | null;
+  repliedAt: string | null;
+  createdAt: string;
+};
+
+export type HotelReviewsResponse = {
+  hotelId: number;
+  hotelName: string;
+  summary: {
+    averageRating: number;
+    totalReviews: number;
+    repliedCount: number;
+    needsReplyCount: number;
+    starDistribution: { star: number; count: number; percentage: number }[];
+    categoryAverages: Record<string, number>;
+  };
+  reviews: HotelReviewRecord[];
+};
+
+export async function fetchHotelReviews(hotelId: number): Promise<HotelReviewsResponse> {
+  const { data } = await api.get<HotelReviewsResponse>(`/hotels/me/${hotelId}/reviews`, {
+    headers: authHeaders(),
+  });
+  return data;
+}
+
+export async function replyToHotelReview(hotelId: number, reviewId: number, reply: string) {
+  const { data } = await api.patch(
+    `/hotels/me/${hotelId}/reviews/${reviewId}/reply`,
+    { reply },
+    { headers: authHeaders() },
+  );
+  return data;
+}
+
 export async function fetchPublicHotels(params?: {
   district?: string;
   category?: string;

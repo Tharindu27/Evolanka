@@ -36,6 +36,12 @@ describe('HotelsService', () => {
       create: jest.fn(),
       update: jest.fn(),
     },
+    hotelReview: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+    },
   };
 
   const storage = {
@@ -324,6 +330,36 @@ describe('HotelsService', () => {
     });
     expect(updated.status).toBe('CHECKED_IN');
     expect(updated.paymentStatus).toBe('PAID');
+  });
+
+  it('allows tourist review only for completed stays and lets provider reply', async () => {
+    prisma.hotelBooking.findFirst.mockResolvedValue({
+      bookingId: 42,
+      hotelId: 10,
+      touristId: 5,
+      status: 'CONFIRMED',
+      review: null,
+    });
+    await expect(
+      service.createTouristReview(5, 42, { rating: 5, comment: 'Great stay!' }),
+    ).rejects.toThrow(BadRequestException);
+
+    prisma.hotelBooking.findFirst.mockResolvedValue({
+      bookingId: 42,
+      hotelId: 10,
+      touristId: 5,
+      status: 'COMPLETED',
+      review: null,
+    });
+    prisma.hotelReview.create.mockResolvedValue({ reviewId: 9, bookingId: 42, rating: 5 });
+    const rev = await service.createTouristReview(5, 42, { rating: 5, comment: 'Great stay!' });
+    expect(rev.reviewId).toBe(9);
+
+    prisma.hotel.findFirst.mockResolvedValue({ hotelId: 10 });
+    prisma.hotelReview.findFirst.mockResolvedValue({ reviewId: 9, hotelId: 10 });
+    prisma.hotelReview.update.mockResolvedValue({ reviewId: 9, reply: 'Thank you!' });
+    const replied = await service.replyToReview(1, 10, 9, 'Thank you!');
+    expect(replied.reply).toBe('Thank you!');
   });
 });
 

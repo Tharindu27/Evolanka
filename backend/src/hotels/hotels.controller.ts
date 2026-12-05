@@ -19,7 +19,9 @@ import {
   CreateHotelBookingDto,
   CreateHotelFacilityDto,
   CreateHotelPackageDto,
+  CreateHotelReviewDto,
   CreateHotelRoomDto,
+  ReplyHotelReviewDto,
   SubmitHotelDto,
   UpdateHotelAmenitiesPolicyDto,
   UpdateHotelBookingStatusDto,
@@ -212,6 +214,21 @@ export class HotelsController {
   ) {
     return this.hotels.deletePackage(providerId(req), hotelId, packageId);
   }
+
+  @Get('me/:hotelId/reviews')
+  listReviews(@Req() req: AuthRequest, @Param('hotelId', ParseIntPipe) hotelId: number) {
+    return this.hotels.listReviews(providerId(req), hotelId);
+  }
+
+  @Patch('me/:hotelId/reviews/:reviewId/reply')
+  replyReview(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Param('reviewId', ParseIntPipe) reviewId: number,
+    @Body() dto: ReplyHotelReviewDto,
+  ) {
+    return this.hotels.replyToReview(providerId(req), hotelId, reviewId, dto.reply);
+  }
 }
 
 @Controller('hotel-bookings')
@@ -233,6 +250,15 @@ export class TouristHotelBookingsController {
   cancel(@Req() req: AuthRequest, @Param('id', ParseIntPipe) id: number) {
     return this.hotels.cancelTouristBooking(touristId(req), id);
   }
+
+  @Post(':id/review')
+  review(
+    @Req() req: AuthRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CreateHotelReviewDto,
+  ) {
+    return this.hotels.createTouristReview(touristId(req), id, dto);
+  }
 }
 
 @Controller('public/hotels')
@@ -251,6 +277,11 @@ export class PublicHotelsController {
   @Get(':id')
   one(@Param('id', ParseIntPipe) id: number) {
     return this.hotels.getPublic(id);
+  }
+
+  @Get(':id/reviews')
+  reviews(@Param('id', ParseIntPipe) id: number) {
+    return this.hotels.publicReviews(id);
   }
 }
 
