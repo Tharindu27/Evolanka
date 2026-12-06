@@ -1,4 +1,5 @@
-import { ArrayMaxSize, IsArray, IsBoolean, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { MAX_GALLERY_PHOTOS } from '../location-images';
 
 // Sent as a JSON string in the multipart field "data" next to the image files.
 export class LocationInputDto {
@@ -49,4 +50,11 @@ export class LocationInputDto {
 
   // Tourists and providers can save an unfinished location that admins do not see yet.
   @IsOptional() @IsBoolean() draft?: boolean;
+
+  // Only when editing: the ids of the photos already saved that should be kept. Any other saved photo is removed.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_GALLERY_PHOTOS + 1)
+  @IsInt({ each: true })
+  keepPhotoIds?: number[];
 }
