@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import Footer from '@/components/common/footer';
 import Navbar from '@/components/common/navbar';
 import PlaceDetailContent from '@/components/locations/place-detail-content';
-import { getPlaceById } from '@/data/location-data/location-mock-data';
+import { fetchPlace } from '@/lib/places';
 
 type PlaceDetailPageProps = {
   params: Promise<{ placeId: string }>;
@@ -13,7 +13,7 @@ type PlaceDetailPageProps = {
 export default async function PlaceDetailPage({ params, searchParams }: PlaceDetailPageProps) {
   const { placeId } = await params;
   const resolvedSearchParams = searchParams ? await searchParams : {};
-  const place = getPlaceById(placeId);
+  const place = await fetchPlace(placeId);
 
   if (!place) {
     notFound();
@@ -22,9 +22,9 @@ export default async function PlaceDetailPage({ params, searchParams }: PlaceDet
   const backHref = resolvedSearchParams.from || '/locations';
 
   return (
-    <div className="bg-white text-[#001a43]">
+    <div className="flex min-h-screen flex-col bg-[#f8fbff] text-[#001a43]">
       <Navbar />
-      <main className="mx-auto max-w-[1440px] px-6 pb-24 pt-24 md:px-12">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pb-20 pt-28 sm:px-6 md:px-12">
         <PlaceDetailContent place={place} backHref={backHref} />
       </main>
       <Footer />

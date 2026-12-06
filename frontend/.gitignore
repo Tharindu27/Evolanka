@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/node_modules.nosync
 /.pnp
 .pnp.*
 .yarn/*
@@ -15,6 +16,8 @@
 
 # next.js
 /.next/
+/.next
+/.next.nosync
 /out/
 
 # production
@@ -39,3 +42,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# iCloud/node_modules and Next.js workaround folders
+/node_modules.nosync
+/.node-modules.nosync
+/.next.nosync

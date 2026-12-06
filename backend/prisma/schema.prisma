@@ -12,16 +12,334 @@ datasource db {
 }
 
 model Tourist {
-  touristId       Int      @id @default(autoincrement())
-  email           String   @unique
-  name            String
-  gender          String
-  country         String
-  passportNumber  String?  // Optional 
-  nic             String?  // Optional 
-  password        String
-  mobileNumber    String
-  profilePicture  String?  
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  touristId      Int        @id @default(autoincrement())
+  email          String     @unique
+  name           String
+  gender         String
+  country        String
+  passportNumber String? // Optional 
+  nic            String? // Optional 
+  password       String
+  mobileNumber   String
+  profilePicture String?
+  coverPicture   String?
+  bio            String?
+  dateOfBirth    DateTime?  @db.Date
+  nativeLanguage String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  locations      Location[]
+
+  // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
+  accountStatus       AccountStatus @default(ACTIVE)
+  accountStatusReason String?
+  accountStatusAt     DateTime?
+
+  socialSuspendedUntil DateTime?
+  socialSuspendReason  String?
+  posts                Post[]
+  stories              Story[]
+  moderationNotices    ModerationNotice[]
+}
+
+model Provider {
+  providerId     Int        @id @default(autoincrement())
+  email          String     @unique
+  name           String
+  password       String
+  mobileNumber   String
+  profilePicture String?
+  coverPicture   String?
+  bio            String?
+  dateOfBirth    DateTime?  @db.Date
+  nativeLanguage String?
+  gender         String?
+  country        String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  locations      Location[]
+
+  // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
+  accountStatus       AccountStatus @default(ACTIVE)
+  accountStatusReason String?
+  accountStatusAt     DateTime?
+
+  socialSuspendedUntil DateTime?
+  socialSuspendReason  String?
+  posts                Post[]
+  stories              Story[]
+  moderationNotices    ModerationNotice[]
+}
+
+enum AccountStatus {
+  ACTIVE
+  RESTRICTED
+  BANNED
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  CONTENT_MODERATOR
+  SUPPORT_AGENT
+  FINANCE_MANAGER
+}
+
+model Admin {
+  adminId           Int        @id @default(autoincrement())
+  email             String     @unique
+  name              String
+  password          String
+  role              AdminRole
+  // The seeded default account; it is deleted when the first real Super Admin is added.
+  isBootstrap       Boolean    @default(false)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  createdLocations  Location[] @relation("LocationCreator")
+  reviewedLocations Location[] @relation("LocationReviewer")
+}
+
+enum LocationStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum LocationSubmitter {
+  TOURIST
+  PROVIDER
+  ADMIN
+}
+
+model Location {
+  locationId        Int      @id @default(autoincrement())
+  name              String
+  province          String?
+  district          String?
+  nearestTown       String?
+  categories        String[]
+  description       String?
+  highlights        String[]
+  bestTime          String?
+  openingDays       String?
+  freeEntry         Boolean  @default(false)
+  localAdultPrice   String?
+  localChildPrice   String?
+  foreignAdultPrice String?
+  foreignChildPrice String?
+  ticketNote        String?
+  address           String?
+  latitude          Float?
+  longitude         Float?
+  travelTips        String[]
+
+  status          LocationStatus @default(PENDING)
+  rejectionReason String?
+  reviewedAt      DateTime?
+
+  submitterType LocationSubmitter
+  // Kept even if the account is later deleted, so the history of the submission is not lost.
+  submitterName String
+  touristId     Int?
+  providerId    Int?
+  adminId       Int?
+  reviewedById  Int?
+
+  tourist    Tourist?  @relation(fields: [touristId], references: [touristId], onDelete: SetNull)
+  provider   Provider? @relation(fields: [providerId], references: [providerId], onDelete: SetNull)
+  admin      Admin?    @relation("LocationCreator", fields: [adminId], references: [adminId], onDelete: SetNull)
+  reviewedBy Admin?    @relation("LocationReviewer", fields: [reviewedById], references: [adminId], onDelete: SetNull)
+
+  photos      LocationPhoto[]
+  submittedAt DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([status])
+  @@index([touristId])
+  @@index([providerId])
+}
+
+model LocationPhoto {
+  photoId    Int      @id @default(autoincrement())
+  locationId Int
+  url        String
+  // Cloudinary id, needed to delete the image when the location is removed.
+  publicId   String
+  isCover    Boolean  @default(false)
+  position   Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  location Location @relation(fields: [locationId], references: [locationId], onDelete: Cascade)
+
+  @@index([locationId])
+}
+
+enum AccountType {
+  TOURIST
+  PROVIDER
+}
+
+enum PostVisibility {
+  PUBLIC
+  MEMBERS
+  PRIVATE
+}
+
+enum PostStatus {
+  ACTIVE
+  HIDDEN
+  REMOVED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+enum ModerationKind {
+  HIDDEN
+  DELETED
+  WARNING
+  SUSPENDED
+}
+
+model Post {
+  postId           Int            @id @default(autoincrement())
+  authorType       AccountType
+  touristId        Int?
+  providerId       Int?
+  caption          String         @default("")
+  location         String         @default("")
+  tags             String[]
+  serviceType      String?
+  serviceName      String?
+  visibility       PostVisibility @default(PUBLIC)
+  status           PostStatus     @default(ACTIVE)
+  moderationReason String?
+  moderatedAt      DateTime?
+  moderatedByName  String?
+  isPinned         Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  tourist  Tourist?  @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  provider Provider? @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+
+  media    PostMedia[]
+  likes    PostLike[]
+  saves    PostSave[]
+  comments PostComment[]
+  reports  PostReport[]
+
+  @@index([status, visibility, createdAt])
+  @@index([touristId])
+  @@index([providerId])
+}
+
+model PostMedia {
+  mediaId   Int       @id @default(autoincrement())
+  postId    Int
+  type      MediaType
+  url       String
+  // Cloudinary id, needed to delete the file when the post is removed.
+  publicId  String
+  position  Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  post Post @relation(fields: [postId], references: [postId], onDelete: Cascade)
+
+  @@index([postId])
+}
+
+model PostLike {
+  likeId    Int         @id @default(autoincrement())
+  postId    Int
+  actorType AccountType
+  actorId   Int
+  createdAt DateTime    @default(now())
+
+  post Post @relation(fields: [postId], references: [postId], onDelete: Cascade)
+
+  @@unique([postId, actorType, actorId])
+}
+
+model PostSave {
+  saveId    Int         @id @default(autoincrement())
+  postId    Int
+  actorType AccountType
+  actorId   Int
+  createdAt DateTime    @default(now())
+
+  post Post @relation(fields: [postId], references: [postId], onDelete: Cascade)
+
+  @@unique([postId, actorType, actorId])
+  @@index([actorType, actorId])
+}
+
+model PostComment {
+  commentId  Int         @id @default(autoincrement())
+  postId     Int
+  actorType  AccountType
+  actorId    Int
+  // Kept even if the account is later deleted.
+  authorName String
+  text       String
+  createdAt  DateTime    @default(now())
+
+  post Post @relation(fields: [postId], references: [postId], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+}
+
+model PostReport {
+  reportId     Int         @id @default(autoincrement())
+  postId       Int
+  reporterType AccountType
+  reporterId   Int
+  reporterName String
+  reason       String
+  note         String?
+  dismissed    Boolean     @default(false)
+  createdAt    DateTime    @default(now())
+
+  post Post @relation(fields: [postId], references: [postId], onDelete: Cascade)
+
+  @@unique([postId, reporterType, reporterId])
+}
+
+// A single story frame; it disappears from the feed once expiresAt has passed.
+model Story {
+  storyId    Int         @id @default(autoincrement())
+  authorType AccountType
+  touristId  Int?
+  providerId Int?
+  imageUrl   String
+  publicId   String
+  caption    String      @default("")
+  createdAt  DateTime    @default(now())
+  expiresAt  DateTime
+
+  tourist  Tourist?  @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  provider Provider? @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+// What an author is shown on "My Posts" after an admin acts on their post or account.
+model ModerationNotice {
+  noticeId    Int            @id @default(autoincrement())
+  accountType AccountType
+  touristId   Int?
+  providerId  Int?
+  postId      Int?
+  kind        ModerationKind
+  message     String
+  adminName   String
+  createdAt   DateTime       @default(now())
+
+  tourist  Tourist?  @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  provider Provider? @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+
+  @@index([touristId])
+  @@index([providerId])
 }

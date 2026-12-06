@@ -2,9 +2,14 @@ import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { TouristModule } from './tourist/tourist.module';
+import { AuthModule } from './auth/auth.module';
+import { PrismaModule } from './prisma/prisma.module';
+import { AdminModule } from './admin/admin.module';
+import { LocationsModule } from './locations/locations.module';
+import { PostsModule } from './posts/posts.module';
 
 @Module({
-  imports: [TouristModule],
+  imports: [PrismaModule, TouristModule, AuthModule, AdminModule, LocationsModule, PostsModule],
   controllers: [AppController],
   providers: [AppService],
 })
