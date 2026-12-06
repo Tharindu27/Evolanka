@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { Map as LeafletMap, Marker } from 'leaflet';
+import { mapTiles } from '@/lib/map-tiles';
 
 type LocationPickerMapProps = {
   lat: number | null;
@@ -85,12 +86,7 @@ export default function LocationPickerMap({ lat, lng, label, onPick }: LocationP
         maxBounds: SRI_LANKA_BOUNDS,
         maxBoundsViscosity: 0.8,
       });
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-        subdomains: 'abcd',
-        maxZoom: 19,
-      }).addTo(map);
+      L.tileLayer(mapTiles.url, mapTiles.options).addTo(map);
 
       map.on('click', (event) => onPickRef.current(round(event.latlng.lat), round(event.latlng.lng)));
       mapRef.current = map;

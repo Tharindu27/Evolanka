@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import type { SriLankaLocation } from '@/data/sri-lanka-locations';
+import { mapTiles } from '@/lib/map-tiles';
 
 export interface SriLankaRealMapProps {
   pickup: SriLankaLocation;
@@ -61,15 +62,7 @@ export default function SriLankaRealMap({
         zoomControl: false,
       });
 
-      L.tileLayer(
-        'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-        {
-          attribution:
-            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-          subdomains: 'abcd',
-          maxZoom: 19,
-        }
-      ).addTo(map);
+      L.tileLayer(mapTiles.url, mapTiles.options).addTo(map);
 
       const markersLayer = L.layerGroup().addTo(map);
       markersLayerRef.current = markersLayer;
