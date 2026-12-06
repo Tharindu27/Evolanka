@@ -10,9 +10,11 @@ import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto';
 import { RegisterProviderDto } from './dto/register-provider.dto';
 import { RegisterTouristDto } from './dto/register-tourist.dto';
 import { AppleLoginDto, GoogleLoginDto } from './dto/social-login.dto';
@@ -50,6 +52,10 @@ const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', SALT_ROUNDS);
 const APPLE_ISSUER = 'https://appleid.apple.com';
 const appleKeys = createRemoteJWKSet(new URL(`${APPLE_ISSUER}/auth/keys`));
 
+const RESET_MINUTES = 30;
+const RESET_PURPOSE = 'password-reset';
+const RESET_MESSAGE = 'If an account exists for this email, a password reset link has been sent to it.';
+
 type SocialProfile = { email: string; name?: string; picture?: string };
 
 @Injectable()
@@ -57,6 +63,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
+    private readonly mail: MailService,
   ) {}
 
   async registerTourist(dto: RegisterTouristDto) {
@@ -213,6 +220,79 @@ export class AuthService {
       await this.prisma.provider.update({ where: { providerId: id }, data: { password } });
     }
     return { message: 'Password updated' };
+  }
+
+  // Always gives the same answer, so the form cannot be used to find out who has an account.
+  async requestPasswordReset(dto: ForgotPasswordDto) {
+    const account = await this.findAccountByEmail(dto.role, dto.email.toLowerCase());
+    if (account) {
+      const token = await this.jwt.signAsync(
+        { sub: account.id, role: dto.role, purpose: RESET_PURPOSE },
+        { secret: this.resetSecret(account.password), expiresIn: `${RESET_MINUTES}m` },
+      );
+      const base = process.env.FRONTEND_URL || 'http://localhost:3000';
+      await this.mail.sendPasswordReset({
+        to: account.email,
+        recipientName: account.name,
+        resetUrl: `${base}/auth/reset-password?token=${encodeURIComponent(token)}`,
+        minutesValid: RESET_MINUTES,
+      });
+    }
+    return { message: RESET_MESSAGE };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const invalid = () => new BadRequestException('This reset link is invalid or has expired. Please request a new one.');
+
+    // The token is only trusted after verification; decoding first just says which account to load.
+    const claims = this.jwt.decode<{ sub?: unknown; role?: unknown; purpose?: unknown } | null>(dto.token);
+    const role = claims?.role;
+    if (!claims || claims.purpose !== RESET_PURPOSE || typeof claims.sub !== 'number' || (role !== 'tourist' && role !== 'provider')) {
+      throw invalid();
+    }
+
+    const account = await this.findAccountById(role, claims.sub);
+    if (!account) throw invalid();
+    try {
+      // Signed with the current password hash, so the link stops working once the password changes.
+      await this.jwt.verifyAsync(dto.token, { secret: this.resetSecret(account.password) });
+    } catch {
+      throw invalid();
+    }
+
+    if (await bcrypt.compare(dto.password, account.password)) {
+      throw new BadRequestException('Choose a password that is different from your old one');
+    }
+
+    const password = await bcrypt.hash(dto.password, SALT_ROUNDS);
+    if (role === 'tourist') {
+      await this.prisma.tourist.update({ where: { touristId: account.id }, data: { password } });
+    } else {
+      await this.prisma.provider.update({ where: { providerId: account.id }, data: { password } });
+    }
+    return { message: 'Your password has been reset. You can sign in now.', role };
+  }
+
+  private resetSecret(passwordHash: string) {
+    return `${process.env.JWT_SECRET}:${RESET_PURPOSE}:${passwordHash}`;
+  }
+
+  private async findAccountByEmail(role: AuthRole, email: string) {
+    if (role === 'tourist') {
+      const tourist = await this.prisma.tourist.findUnique({ where: { email } });
+      return tourist && { id: tourist.touristId, name: tourist.name, email: tourist.email, password: tourist.password };
+    }
+    const provider = await this.prisma.provider.findUnique({ where: { email } });
+    return provider && { id: provider.providerId, name: provider.name, email: provider.email, password: provider.password };
+  }
+
+  private async findAccountById(role: AuthRole, id: number) {
+    if (role === 'tourist') {
+      const tourist = await this.prisma.tourist.findUnique({ where: { touristId: id } });
+      return tourist && { id: tourist.touristId, password: tourist.password };
+    }
+    const provider = await this.prisma.provider.findUnique({ where: { providerId: id } });
+    return provider && { id: provider.providerId, password: provider.password };
   }
 
   // Tourist and provider live in separate tables, so cross-table uniqueness is enforced here.

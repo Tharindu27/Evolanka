@@ -18,6 +18,13 @@ export type AdminCredentialsMail = {
   invitedBy: string;
 };
 
+export type PasswordResetMail = {
+  to: string;
+  recipientName: string;
+  resetUrl: string;
+  minutesValid: number;
+};
+
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 
@@ -121,6 +128,44 @@ export class MailService {
       return true;
     } catch (error) {
       this.logger.error(`Failed to send location decision email to ${to}`, error instanceof Error ? error.stack : undefined);
+      return false;
+    }
+  }
+
+  // Never throws: the caller always answers the same way so nobody can learn which emails have accounts.
+  async sendPasswordReset({ to, recipientName, resetUrl, minutesValid }: PasswordResetMail) {
+    const subject = 'Reset your EVOLANKA password';
+    const text = [
+      `Hi ${recipientName},`,
+      '',
+      'We received a request to reset the password for your EVOLANKA account.',
+      `Open this link to choose a new password (it expires in ${minutesValid} minutes and works once):`,
+      resetUrl,
+      '',
+      "If you didn't ask for this, you can ignore this email. Your password will not change.",
+    ].join('\n');
+    const html = `
+      <p>Hi ${escapeHtml(recipientName)},</p>
+      <p>We received a request to reset the password for your EVOLANKA account.</p>
+      <p><a href="${escapeHtml(resetUrl)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#001a43;color:#fff;font-weight:bold;text-decoration:none">Reset my password</a></p>
+      <p style="color:#566277;font-size:13px">This link expires in ${minutesValid} minutes and can be used once.<br />If you didn't ask for this, you can ignore this email. Your password will not change.</p>`;
+
+    if (!this.transporter) {
+      this.logger.warn(`SMTP_HOST is not set, so no email was sent. Message for ${to}:\n${text}`);
+      return false;
+    }
+
+    try {
+      await this.transporter.sendMail({
+        from: process.env.MAIL_FROM || process.env.SMTP_USER || 'EVOLANKA <no-reply@evolanka.com>',
+        to,
+        subject,
+        text,
+        html,
+      });
+      return true;
+    } catch (error) {
+      this.logger.error(`Failed to send password reset email to ${to}`, error instanceof Error ? error.stack : undefined);
       return false;
     }
   }

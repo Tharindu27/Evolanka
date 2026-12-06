@@ -19,6 +19,7 @@ import { JwtAuthGuard, type AuthRequest } from '../common/guards/jwt-auth.guard'
 import { AuthService, type AuthRole } from './auth.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto';
 import { RegisterProviderDto } from './dto/register-provider.dto';
 import { RegisterTouristDto } from './dto/register-tourist.dto';
 import { AppleLoginDto, GoogleLoginDto } from './dto/social-login.dto';
@@ -79,6 +80,22 @@ export class AuthController {
   @HttpCode(200)
   loginProvider(@Body() dto: LoginDto) {
     return this.authService.loginProvider(dto);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 15 * 60_000 } })
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.requestPasswordReset(dto);
+  }
+
+  @Post('reset-password')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 15 * 60_000 } })
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
   }
 
   @Get('me')

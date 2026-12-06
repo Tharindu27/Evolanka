@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import SignOutButton from '@/components/common/sign-out-button';
 
 const navItems = [
   { id: "overview", label: "Overview", icon: "dashboard", href: "overview" },
@@ -164,13 +165,13 @@ export default function HotelDashboardSidebar({
             <span>{item.label}</span>
           </Link>
         ))}
-        <button
-          id="sidebar-logout-btn"
+        <SignOutButton
+          role="provider"
           className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-[#dc2626] hover:bg-red-500/10 transition-all cursor-pointer"
         >
           <MatIcon name="logout" size={18} />
           <span>Log Out</span>
-        </button>
+        </SignOutButton>
       </div>
     </aside>
   );

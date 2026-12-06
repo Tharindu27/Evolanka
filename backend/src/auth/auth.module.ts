@@ -4,11 +4,13 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { ProfileService } from './profile.service';
+import { MailModule } from '../mail/mail.module';
 import { MediaModule } from '../media/media.module';
 
 @Module({
   imports: [
     MediaModule,
+    MailModule,
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
     JwtModule.registerAsync({
       useFactory: () => {

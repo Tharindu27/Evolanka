@@ -116,6 +116,13 @@ export const loginTouristWithGoogle = async (accessToken: string) =>
 export const loginTouristWithApple = async (input: { idToken: string; name?: string }) =>
   saveSession((await api.post<AuthResponse>('/auth/tourist/apple', input)).data);
 
+// Always answers the same way, whether or not the email has an account.
+export const requestPasswordReset = async (input: { email: string; role: AuthRole }) =>
+  (await api.post<{ message: string }>('/auth/forgot-password', input)).data;
+
+export const resetPassword = async (input: { token: string; password: string }) =>
+  (await api.post<{ message: string; role: AuthRole }>('/auth/reset-password', input)).data;
+
 // Keeps the cached name and picture (used by navbars) in step with the saved profile.
 const syncStoredUser = (role: AuthRole, profile: AuthProfile) => {
   const stored = getStoredUser(role);

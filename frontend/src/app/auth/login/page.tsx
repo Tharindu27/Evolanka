@@ -98,9 +98,9 @@ export default function LoginPage() {
                 <label htmlFor="password" className="text-sm font-medium text-white">
                   Password
                 </label>
-                <a href="#" className="text-xs font-semibold text-[#003d9b] hover:underline">
+                <Link href="/auth/forgot-password" className="text-xs font-semibold text-[#003d9b] hover:underline">
                   Forgot password?
-                </a>
+                </Link>
               </div>
 
               <div className="group relative">
