@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 
+import SriLankaLocationPicker from '@/components/common/sri-lanka-location-picker';
 import {
   postCategoryTags,
-  postLocationSuggestions,
   postVisibilityOptions,
   type PostDraft,
 } from '@/data/customer-post-data';
@@ -140,6 +140,12 @@ export default function AddPostModal({ initialDraft, mode = 'create', onClose, o
     else if (!draft.tags.includes(existing)) update('tags', [...draft.tags, existing]);
     setCustomTag('');
   };
+
+  // An older post saved as Members Only keeps that choice when edited; it is not offered otherwise.
+  const visibilityOptions =
+    initialDraft.visibility === 'Members Only'
+      ? [...postVisibilityOptions, { value: 'Members Only' as const, description: 'Registered users only (no longer offered)' }]
+      : postVisibilityOptions;
 
   const imageCount = draft.media.filter((item) => item.type === 'image').length;
   const canPublish = draft.caption.trim().length > 0 || draft.media.length > 0;
@@ -287,18 +293,12 @@ export default function AddPostModal({ initialDraft, mode = 'create', onClose, o
           <section className="grid gap-5 sm:grid-cols-2">
             <div>
               <SectionTitle>Location</SectionTitle>
-              <input
-                list="post-location-suggestions"
+              <SriLankaLocationPicker
                 value={draft.location}
-                onChange={(event) => update('location', event.target.value)}
-                placeholder="e.g. Ella, Sri Lanka"
+                onChange={(value) => update('location', value)}
+                placeholder="Type a place, e.g. Ella or Sigiriya"
                 className={fieldClass}
               />
-              <datalist id="post-location-suggestions">
-                {postLocationSuggestions.map((place) => (
-                  <option key={place} value={place} />
-                ))}
-              </datalist>
             </div>
 
             <div>
@@ -308,7 +308,7 @@ export default function AddPostModal({ initialDraft, mode = 'create', onClose, o
                 onChange={(event) => update('visibility', event.target.value as PostDraft['visibility'])}
                 className={fieldClass}
               >
-                {postVisibilityOptions.map((option) => (
+                {visibilityOptions.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.value} - {option.description}
                   </option>

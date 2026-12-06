@@ -99,9 +99,9 @@ export const postServiceOptions: Record<PostServiceType, string[]> = {
   'Tour Guide': ['Nuwan Perera', 'Kasun Silva', 'Dilani Fernando'],
 };
 
+// 'Members Only' is no longer offered for new posts; older posts that use it keep it (see add-post-modal).
 export const postVisibilityOptions: { value: PostVisibility; description: string }[] = [
   { value: 'Public', description: 'Visible to everyone' },
-  { value: 'Members Only', description: 'Registered users only' },
   { value: 'Private / Draft', description: 'Only visible to you' },
 ];
 
