@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { Map as LeafletMap, Marker } from 'leaflet';
+import { mapTiles } from '@/lib/map-tiles';
 
 type LocationPickerMapProps = {
   lat: number | null;
@@ -62,6 +63,7 @@ export default function LocationPickerMap({ lat, lng, label, onPick }: LocationP
 
   useEffect(() => {
     let cancelled = false;
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
 
     (async () => {
       const L = (await import('leaflet')).default;
@@ -84,25 +86,30 @@ export default function LocationPickerMap({ lat, lng, label, onPick }: LocationP
         maxBounds: SRI_LANKA_BOUNDS,
         maxBoundsViscosity: 0.8,
       });
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-        subdomains: 'abcd',
-        maxZoom: 19,
-      }).addTo(map);
+      L.tileLayer(mapTiles.url, mapTiles.options).addTo(map);
 
       map.on('click', (event) => onPickRef.current(round(event.latlng.lat), round(event.latlng.lng)));
       mapRef.current = map;
       if (hasStart) placeMarker(start.lat as number, start.lng as number);
-      // The container may have been laid out after the map measured it.
-      setTimeout(() => map.invalidateSize(), 150);
+      // The container may have been laid out after the map measured it. Skipped if the map is gone by then:
+      // resizing a removed map is what throws "el._leaflet_pos".
+      resizeTimer = setTimeout(() => {
+        if (mapRef.current === map) map.invalidateSize({ animate: false });
+      }, 150);
     })();
 
     return () => {
       cancelled = true;
-      mapRef.current?.remove();
+      clearTimeout(resizeTimer);
+      const map = mapRef.current;
       mapRef.current = null;
       markerRef.current = null;
+      if (map) {
+        // Stop any pan/zoom still running before the DOM is torn down.
+        map.stop();
+        map.off();
+        map.remove();
+      }
     };
   }, []);
 
@@ -116,7 +123,7 @@ export default function LocationPickerMap({ lat, lng, label, onPick }: LocationP
       return;
     }
     placeMarker(lat, lng);
-    if (!map.getBounds().contains([lat, lng])) map.setView([lat, lng], Math.max(map.getZoom(), 12));
+    if (!map.getBounds().contains([lat, lng])) map.setView([lat, lng], Math.max(map.getZoom(), 12), { animate: false });
   }, [lat, lng]);
 
   return (

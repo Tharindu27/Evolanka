@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import type { SriLankaLocation } from '@/data/sri-lanka-locations';
+import { mapTiles } from '@/lib/map-tiles';
 
 export interface SriLankaRealMapProps {
   pickup: SriLankaLocation;
@@ -61,15 +62,7 @@ export default function SriLankaRealMap({
         zoomControl: false,
       });
 
-      L.tileLayer(
-        'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-        {
-          attribution:
-            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-          subdomains: 'abcd',
-          maxZoom: 19,
-        }
-      ).addTo(map);
+      L.tileLayer(mapTiles.url, mapTiles.options).addTo(map);
 
       const markersLayer = L.layerGroup().addTo(map);
       markersLayerRef.current = markersLayer;
@@ -87,9 +80,15 @@ export default function SriLankaRealMap({
 
     return () => {
       isMounted = false;
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
+      const map = mapInstanceRef.current;
+      mapInstanceRef.current = null;
+      markersLayerRef.current = null;
+      polylineRef.current = null;
+      if (map) {
+        // Removing a map mid-animation throws "el._leaflet_pos"; stop the animation first.
+        map.stop();
+        map.off();
+        map.remove();
       }
     };
   }, []);
@@ -97,10 +96,14 @@ export default function SriLankaRealMap({
   useEffect(() => {
     if (!mapLoaded || !mapInstanceRef.current || !markersLayerRef.current) return;
 
+    let cancelled = false;
+
     async function updateMarkers() {
       const L = (await import('leaflet')).default;
       const map = mapInstanceRef.current;
       const markersLayer = markersLayerRef.current;
+      // The map may have been removed while Leaflet was loading.
+      if (cancelled || !map || !markersLayer) return;
 
       markersLayer.clearLayers();
 
@@ -220,16 +223,17 @@ export default function SriLankaRealMap({
           weight: 5,
           opacity: 0.85,
           smoothFactor: 1,
-        }).addTo(map);
+        });
 
         const glowLine = L.polyline(routePoints, {
           color: '#c9a227',
           weight: 9,
           opacity: 0.35,
           smoothFactor: 1,
-        }).addTo(map);
+        });
 
-        polylineRef.current = L.layerGroup([glowLine, routeLine]);
+        // Added as one group so the next update removes both lines.
+        polylineRef.current = L.layerGroup([glowLine, routeLine]).addTo(map);
 
         const bounds = L.latLngBounds(routePoints);
         map.fitBounds(bounds, { padding: [60, 60], maxZoom: 15 });
@@ -239,6 +243,9 @@ export default function SriLankaRealMap({
     }
 
     updateMarkers();
+    return () => {
+      cancelled = true;
+    };
   }, [mapLoaded, pickup, drop, stops]);
 
   const handleGPSClick = () => {
@@ -249,10 +256,11 @@ export default function SriLankaRealMap({
         (pos) => {
           const lat = pos.coords.latitude;
           const lng = pos.coords.longitude;
-          mapInstanceRef.current.setView([lat, lng], 15, { animate: true });
+          // The page may have changed while the browser was locating.
+          mapInstanceRef.current?.setView([lat, lng], 15, { animate: true });
         },
         () => {
-          mapInstanceRef.current.setView([6.9271, 79.8612], 14, { animate: true });
+          mapInstanceRef.current?.setView([6.9271, 79.8612], 14, { animate: true });
         }
       );
     }
