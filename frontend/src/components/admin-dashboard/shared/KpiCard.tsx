@@ -3,7 +3,7 @@ interface KpiCardProps {
   value: string;
   note: string;
   icon: string;
-  accent: "navy" | "gold" | "blue" | "emerald";
+  accent: "navy" | "gold" | "blue" | "emerald" | "red" | "slate";
   trend?: string;
 }
 
@@ -12,6 +12,8 @@ const accentClass = {
   gold: "bg-[#b08d1f]/12 text-[#ffd977] border-[#b08d1f]/20",
   blue: "bg-[#003d9b]/10 text-tertiary border-[#003d9b]/20",
   emerald: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
+  red: "bg-red-500/10 text-red-600 border-red-500/20",
+  slate: "bg-slate-500/10 text-slate-500 border-slate-500/20",
 };
 
 export default function KpiCard({ title, value, note, icon, accent, trend }: KpiCardProps) {

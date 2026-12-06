@@ -101,9 +101,9 @@ function ProviderLoginContent() {
                   <label htmlFor="provider-password" className="pl-1 text-xs font-medium text-white md:text-sm">
                     Password
                   </label>
-                  <a href="#" className="text-xs font-semibold text-[#003d9b] hover:underline">
+                  <Link href="/auth/forgot-password?role=provider" className="text-xs font-semibold text-[#003d9b] hover:underline">
                     Forgot password?
-                  </a>
+                  </Link>
                 </div>
 
                 <div className="relative">

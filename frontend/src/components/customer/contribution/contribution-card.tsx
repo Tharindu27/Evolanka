@@ -10,6 +10,8 @@ type ContributionCardProps = {
   item: Contribution;
   onWithdraw: (id: string) => void;
   onDelete: (id: string) => void;
+  // Where the edit form for this contribution lives; drafts and rejected ones can be edited.
+  editHref?: string;
 };
 
 const iconProps = {
@@ -76,7 +78,7 @@ function StatusBadge({ item }: { item: Contribution }) {
   );
 }
 
-export default function ContributionCard({ item, onWithdraw, onDelete }: ContributionCardProps) {
+export default function ContributionCard({ item, onWithdraw, onDelete, editHref }: ContributionCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
@@ -198,6 +200,15 @@ export default function ContributionCard({ item, onWithdraw, onDelete }: Contrib
               {item.status === 'pending' ? 'View Submission' : item.status === 'draft' ? 'View Draft' : 'View Details'}
             </button>
           )}
+
+          {editHref && (item.status === 'draft' || item.status === 'rejected') ? (
+            <Link href={editHref} className={`${outlineButton} inline-flex items-center gap-1.5`}>
+              <svg {...iconProps}>
+                <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" />
+              </svg>
+              {item.status === 'draft' ? 'Edit' : 'Edit & Resubmit'}
+            </Link>
+          ) : null}
 
           {item.status !== 'pending' ? (
             <div ref={menuRef} className="relative ml-auto">

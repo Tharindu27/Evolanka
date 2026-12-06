@@ -8,6 +8,8 @@ import { MailService } from '../mail/mail.service';
 import { CloudinaryService } from '../media/cloudinary.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LocationInputDto } from './dto/location-input.dto';
+import { assertCanContribute, loadAccountState } from '../common/account-status';
+import { MAX_GALLERY_PHOTOS } from './location-images';
 
 export type LocationFiles = { cover?: Express.Multer.File[]; gallery?: Express.Multer.File[] };
 
@@ -22,6 +24,32 @@ type LocationRecord = Prisma.LocationGetPayload<{ include: typeof withRelations 
 
 const clean = (value?: string) => value?.trim() || null;
 const cleanList = (values?: string[]) => (values ?? []).map((value) => value.trim()).filter(Boolean);
+
+// The content columns of a location, cleaned up from what the form sent.
+const fieldsFrom = (input: LocationInputDto) => ({
+  name: input.name.trim(),
+  province: clean(input.province),
+  district: clean(input.district),
+  nearestTown: clean(input.nearestTown),
+  categories: cleanList(input.categories),
+  description: clean(input.description),
+  highlights: cleanList(input.highlights),
+  bestTime: clean(input.bestTime),
+  openingDays: clean(input.openingDays),
+  freeEntry: input.freeEntry ?? false,
+  localAdultPrice: input.freeEntry ? null : clean(input.localAdultPrice),
+  localChildPrice: input.freeEntry ? null : clean(input.localChildPrice),
+  foreignAdultPrice: input.freeEntry ? null : clean(input.foreignAdultPrice),
+  foreignChildPrice: input.freeEntry ? null : clean(input.foreignChildPrice),
+  ticketNote: clean(input.ticketNote),
+  address: clean(input.address),
+  latitude: input.latitude ?? null,
+  longitude: input.longitude ?? null,
+  travelTips: cleanList(input.travelTips),
+});
+
+// Statuses in which the owner may still change a location.
+const EDITABLE: LocationStatus[] = [LocationStatus.DRAFT, LocationStatus.REJECTED];
 
 // What visitors see: the content only, never who submitted it or how it was reviewed.
 const toPublicView = (location: LocationRecord) => ({
@@ -61,6 +89,9 @@ const toView = (location: LocationRecord) => ({
 
 export type LocationView = ReturnType<typeof toView>;
 
+// Same box the form checks against.
+const insideSriLanka = (lat: number, lng: number) => lat >= 5.8 && lat <= 9.95 && lng >= 79.4 && lng <= 82.0;
+
 @Injectable()
 export class LocationsService {
   constructor(
@@ -73,11 +104,12 @@ export class LocationsService {
 
   async submit(owner: Owner, raw: string, files: LocationFiles) {
     const input = await this.parseInput(raw);
+    const select = { name: true, accountStatus: true, accountStatusReason: true } as const;
     const account =
       owner.role === 'tourist'
-        ? await this.prisma.tourist.findUnique({ where: { touristId: owner.id }, select: { name: true } })
-        : await this.prisma.provider.findUnique({ where: { providerId: owner.id }, select: { name: true } });
-    if (!account) throw new ForbiddenException('This account no longer exists');
+        ? await this.prisma.tourist.findUnique({ where: { touristId: owner.id }, select })
+        : await this.prisma.provider.findUnique({ where: { providerId: owner.id }, select });
+    assertCanContribute(account);
 
     const draft = input.draft === true;
     this.assertComplete(input, { draft, needsCover: !draft, files });
@@ -89,6 +121,86 @@ export class LocationsService {
       submitterName: account.name,
       ...(owner.role === 'tourist' ? { touristId: owner.id } : { providerId: owner.id }),
     });
+  }
+
+  // Edits a draft (or a rejected location) and saves it again as a draft or sends it for review.
+  async updateMine(owner: Owner, id: number, raw: string, files: LocationFiles) {
+    assertCanContribute(await loadAccountState(this.prisma, owner.role, owner.id));
+    const input = await this.parseInput(raw);
+    const current = await this.prisma.location.findFirst({
+      where: { locationId: id, ...this.ownedBy(owner) },
+      select: { status: true, photos: { select: { photoId: true, publicId: true, isCover: true, position: true } } },
+    });
+    if (!current) throw new NotFoundException('Location not found');
+    if (!EDITABLE.includes(current.status)) {
+      throw new ConflictException('Only a draft or a rejected location can be edited. Withdraw it from review first.');
+    }
+
+    const keepIds = new Set(input.keepPhotoIds ?? []);
+    const newCover = files.cover?.[0];
+    // A new cover replaces the saved one; the saved gallery photos are kept only if asked for.
+    const kept = current.photos.filter((photo) => keepIds.has(photo.photoId) && !(newCover && photo.isCover));
+    const removed = current.photos.filter((photo) => !kept.includes(photo));
+    const keptCover = kept.find((photo) => photo.isCover);
+    const keptGallery = kept.filter((photo) => !photo.isCover).sort((a, b) => a.position - b.position);
+    const newGallery = files.gallery ?? [];
+
+    if (keptGallery.length + newGallery.length > MAX_GALLERY_PHOTOS) {
+      throw new BadRequestException(`A location can have at most ${MAX_GALLERY_PHOTOS} gallery photos`);
+    }
+
+    const draft = input.draft === true;
+    if (!draft) {
+      this.assertComplete(input, { draft, needsCover: false, files });
+      if (!newCover && !keptCover) throw new BadRequestException('Upload a primary cover photo');
+      await this.assertNameFree(input.name, id);
+    }
+
+    const ordered = [...(newCover ? [{ file: newCover, isCover: true }] : []), ...newGallery.map((file) => ({ file, isCover: false }))];
+    const uploaded: { url: string; publicId: string; isCover: boolean }[] = [];
+    try {
+      const results = await Promise.allSettled(ordered.map(({ file }) => this.cloudinary.uploadLocationImage(file.buffer)));
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled') uploaded.push({ ...result.value, isCover: ordered[index].isCover });
+      });
+      const failed = results.find((result) => result.status === 'rejected');
+      if (failed) throw failed.reason;
+
+      const uploadedCover = uploaded.find((photo) => photo.isCover);
+      const uploadedGallery = uploaded.filter((photo) => !photo.isCover);
+      // Cover first, then the kept gallery in its old order, then the new photos.
+      let position = keptCover || uploadedCover ? 1 : 0;
+
+      await this.prisma.$transaction([
+        this.prisma.locationPhoto.deleteMany({ where: { photoId: { in: removed.map((photo) => photo.photoId) } } }),
+        ...(keptCover ? [this.prisma.locationPhoto.update({ where: { photoId: keptCover.photoId }, data: { position: 0 } })] : []),
+        ...keptGallery.map((photo) => this.prisma.locationPhoto.update({ where: { photoId: photo.photoId }, data: { position: position++ } })),
+        this.prisma.location.update({
+          where: { locationId: id },
+          data: {
+            ...fieldsFrom(input),
+            status: draft ? LocationStatus.DRAFT : LocationStatus.PENDING,
+            rejectionReason: null,
+            reviewedAt: null,
+            reviewedById: null,
+            ...(draft ? {} : { submittedAt: new Date() }),
+            photos: {
+              create: [
+                ...(uploadedCover ? [{ ...uploadedCover, position: 0 }] : []),
+                ...uploadedGallery.map((photo) => ({ ...photo, position: position++ })),
+              ],
+            },
+          },
+        }),
+      ]);
+    } catch (error) {
+      await this.cloudinary.deleteImages(uploaded.map((photo) => photo.publicId));
+      throw error;
+    }
+
+    // Only once the database no longer points at them.
+    await this.cloudinary.deleteImages(removed.map((photo) => photo.publicId));
+    return this.getView(id);
   }
 
   async listMine(owner: Owner) {
@@ -185,14 +297,14 @@ export class LocationsService {
     return this.decisionResult(id, false);
   }
 
-  // Undoes an approval: the location leaves the live list and waits for a fresh decision.
+  // Undoes an approval or a rejection: the location goes back to Pending and waits for a fresh decision.
   async revise(id: number) {
-    await this.transition(id, LocationStatus.APPROVED, {
-      status: LocationStatus.PENDING,
-      rejectionReason: null,
-      reviewedAt: null,
-      reviewedById: null,
+    const data = { status: LocationStatus.PENDING, rejectionReason: null, reviewedAt: null, reviewedById: null };
+    const { count } = await this.prisma.location.updateMany({
+      where: { locationId: id, status: { in: [LocationStatus.APPROVED, LocationStatus.REJECTED] } },
+      data,
     });
+    if (count === 0) await this.transition(id, LocationStatus.APPROVED, data);
     return { location: await this.getView(id) };
   }
 
@@ -272,15 +384,23 @@ export class LocationsService {
       if (!clean(input.district)) throw new BadRequestException('Select a district');
       if (!clean(input.nearestTown)) throw new BadRequestException('Enter the nearest city or town');
       if (!clean(input.description)) throw new BadRequestException('Add a description of the location');
+      if ((clean(input.description)?.length ?? 0) < 80) throw new BadRequestException('The description must be at least 80 characters');
+      if (!input.categories?.length) throw new BadRequestException('Select at least one category');
+      if (input.latitude == null || input.longitude == null) throw new BadRequestException('Pick the location on the map');
+      if (!input.freeEntry && ![input.localAdultPrice, input.localChildPrice, input.foreignAdultPrice, input.foreignChildPrice].some((price) => clean(price)))
+        throw new BadRequestException('Add at least one ticket price, or mark the location as free entry');
     }
+    if (input.latitude != null && input.longitude != null && !insideSriLanka(input.latitude, input.longitude))
+      throw new BadRequestException('The coordinates must be inside Sri Lanka');
     if (needsCover && !files.cover?.length) throw new BadRequestException('Upload a primary cover photo');
   }
 
-  private async assertNameFree(name: string) {
+  private async assertNameFree(name: string, exceptId?: number) {
     const existing = await this.prisma.location.findFirst({
       where: {
         name: { equals: name.trim(), mode: 'insensitive' },
         status: { in: [LocationStatus.PENDING, LocationStatus.APPROVED] },
+        ...(exceptId ? { locationId: { not: exceptId } } : {}),
       },
       select: { locationId: true },
     });
@@ -308,25 +428,7 @@ export class LocationsService {
       const location = await this.prisma.location.create({
         data: {
           ...meta,
-          name: input.name.trim(),
-          province: clean(input.province),
-          district: clean(input.district),
-          nearestTown: clean(input.nearestTown),
-          categories: cleanList(input.categories),
-          description: clean(input.description),
-          highlights: cleanList(input.highlights),
-          bestTime: clean(input.bestTime),
-          openingDays: clean(input.openingDays),
-          freeEntry: input.freeEntry ?? false,
-          localAdultPrice: input.freeEntry ? null : clean(input.localAdultPrice),
-          localChildPrice: input.freeEntry ? null : clean(input.localChildPrice),
-          foreignAdultPrice: input.freeEntry ? null : clean(input.foreignAdultPrice),
-          foreignChildPrice: input.freeEntry ? null : clean(input.foreignChildPrice),
-          ticketNote: clean(input.ticketNote),
-          address: clean(input.address),
-          latitude: input.latitude ?? null,
-          longitude: input.longitude ?? null,
-          travelTips: cleanList(input.travelTips),
+          ...fieldsFrom(input),
           photos: { create: uploaded.map((photo, position) => ({ ...photo, position })) },
         },
         include: withRelations,
