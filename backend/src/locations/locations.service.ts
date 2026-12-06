@@ -88,6 +88,9 @@ const toView = (location: LocationRecord) => ({
 
 export type LocationView = ReturnType<typeof toView>;
 
+// Same box the form checks against.
+const insideSriLanka = (lat: number, lng: number) => lat >= 5.8 && lat <= 9.95 && lng >= 79.4 && lng <= 82.0;
+
 @Injectable()
 export class LocationsService {
   constructor(
@@ -378,7 +381,14 @@ export class LocationsService {
       if (!clean(input.district)) throw new BadRequestException('Select a district');
       if (!clean(input.nearestTown)) throw new BadRequestException('Enter the nearest city or town');
       if (!clean(input.description)) throw new BadRequestException('Add a description of the location');
+      if ((clean(input.description)?.length ?? 0) < 80) throw new BadRequestException('The description must be at least 80 characters');
+      if (!input.categories?.length) throw new BadRequestException('Select at least one category');
+      if (input.latitude == null || input.longitude == null) throw new BadRequestException('Pick the location on the map');
+      if (!input.freeEntry && ![input.localAdultPrice, input.localChildPrice, input.foreignAdultPrice, input.foreignChildPrice].some((price) => clean(price)))
+        throw new BadRequestException('Add at least one ticket price, or mark the location as free entry');
     }
+    if (input.latitude != null && input.longitude != null && !insideSriLanka(input.latitude, input.longitude))
+      throw new BadRequestException('The coordinates must be inside Sri Lanka');
     if (needsCover && !files.cover?.length) throw new BadRequestException('Upload a primary cover photo');
   }
 

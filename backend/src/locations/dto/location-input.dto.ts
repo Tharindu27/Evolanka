@@ -1,10 +1,14 @@
-import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { MAX_GALLERY_PHOTOS } from '../location-images';
+
+// Ticket prices are whole rupee amounts; an empty string means "not set".
+const PRICE = /^(\d{1,7})?$/;
 
 // Sent as a JSON string in the multipart field "data" next to the image files.
 export class LocationInputDto {
   @IsString()
   @Matches(/\S/, { message: 'name must not be empty' })
+  @MinLength(3)
   @MaxLength(150)
   name: string;
 
@@ -31,15 +35,15 @@ export class LocationInputDto {
   @IsOptional() @IsString() @MaxLength(300) bestTime?: string;
   @IsOptional() @IsString() @MaxLength(300) openingDays?: string;
   @IsOptional() @IsBoolean() freeEntry?: boolean;
-  @IsOptional() @IsString() @MaxLength(60) localAdultPrice?: string;
-  @IsOptional() @IsString() @MaxLength(60) localChildPrice?: string;
-  @IsOptional() @IsString() @MaxLength(60) foreignAdultPrice?: string;
-  @IsOptional() @IsString() @MaxLength(60) foreignChildPrice?: string;
+  @IsOptional() @IsString() @Matches(PRICE, { message: 'localAdultPrice must be a whole number in LKR (digits only)' }) localAdultPrice?: string;
+  @IsOptional() @IsString() @Matches(PRICE, { message: 'localChildPrice must be a whole number in LKR (digits only)' }) localChildPrice?: string;
+  @IsOptional() @IsString() @Matches(PRICE, { message: 'foreignAdultPrice must be a whole number in LKR (digits only)' }) foreignAdultPrice?: string;
+  @IsOptional() @IsString() @Matches(PRICE, { message: 'foreignChildPrice must be a whole number in LKR (digits only)' }) foreignChildPrice?: string;
   @IsOptional() @IsString() @MaxLength(500) ticketNote?: string;
   @IsOptional() @IsString() @MaxLength(300) address?: string;
 
-  @IsOptional() @IsNumber() @Min(-90) @Max(90) latitude?: number;
-  @IsOptional() @IsNumber() @Min(-180) @Max(180) longitude?: number;
+  @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(-90) @Max(90) latitude?: number;
+  @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(-180) @Max(180) longitude?: number;
 
   @IsOptional()
   @IsArray()

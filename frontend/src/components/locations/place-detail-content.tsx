@@ -15,7 +15,8 @@ const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TIP_TYPES = ['Safety', 'Etiquette', 'Wildlife', 'Custom Guide Advice'];
 
 // Plain numbers are rupee amounts; anything else was typed with its own currency.
-const formatPrice = (value: string | null) => (value && /^[\d,.]+$/.test(value) ? `LKR ${value}` : value);
+const formatPrice = (value: string | null) =>
+  value && /^[\d,]+$/.test(value) ? `LKR ${Number(value.replace(/,/g, '')).toLocaleString('en-US')}` : value;
 
 // Contributions store opening details as "Mon, Tue · 06:00 AM - 06:00 PM" (or "Open all days · …").
 function parseOpening(value: string | null) {

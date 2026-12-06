@@ -19,7 +19,40 @@ const LocationPickerMap = dynamic(() => import('@/components/customer/contributi
 // A new photo carries its file; a photo already saved on the server carries its id.
 type Photo = { id: string; name: string; url: string; file?: File; photoId?: number };
 type Tip = { id: string; type: string; text: string };
-type Errors = Partial<Record<'name' | 'provinceId' | 'district' | 'city' | 'summary' | 'coverPhoto' | 'coordinates' | 'hours' | 'season', string>>;
+type Errors = Partial<
+  Record<
+    | 'name'
+    | 'provinceId'
+    | 'district'
+    | 'city'
+    | 'categories'
+    | 'summary'
+    | 'highlights'
+    | 'days'
+    | 'coverPhoto'
+    | 'coordinates'
+    | 'hours'
+    | 'season'
+    | 'prices'
+    | 'localAdults'
+    | 'localChildren'
+    | 'foreignAdults'
+    | 'foreignChildren'
+    | 'ticketNote'
+    | 'tips',
+    string
+  >
+>;
+
+type PriceKey = 'localAdults' | 'localChildren' | 'foreignAdults' | 'foreignChildren';
+
+// Limits shared with the backend (LocationInputDto).
+const LIMITS = { name: 150, city: 100, summaryMin: 80, summary: 5000, highlight: 150, highlights: 20, ticketNote: 500, tip: 550, tips: 20, price: 7 };
+const PRICE_PATTERN = /^\d{1,7}$/;
+const COORDINATE_PATTERN = /^-?\d{1,3}(\.\d+)?$/;
+const PLACE_NAME_PATTERN = /^[\p{L}][\p{L}\p{M}\s.'’()-]*$/u;
+// Saved prices may contain commas ("1,000"); the form keeps digits only.
+const digitsOnly = (value: string) => value.replace(/\D/g, '').slice(0, LIMITS.price);
 
 const tipTypes = ['Safety', 'Etiquette', 'Wildlife', 'Custom Guide Advice'];
 
@@ -141,8 +174,17 @@ function Field({ label, required, error, children }: { label: string; required?:
         {required ? ' *' : ''}
       </span>
       {children}
-      {error ? <span className="mt-1 block text-xs font-medium text-[#c4161c]">{error}</span> : null}
+      {error ? <FieldError message={error} /> : null}
     </label>
+  );
+}
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <span data-field-error role="alert" className="mt-1 block text-xs font-medium text-[#c4161c]">
+      {message}
+    </span>
   );
 }
 
@@ -196,11 +238,11 @@ export default function ContributionForm({
   const [customSeason, setCustomSeason] = useState(initial.customSeason);
 
   const [freeEntry, setFreeEntry] = useState(existing?.freeEntry ?? false);
-  const [prices, setPrices] = useState({
-    localAdults: existing?.localAdultPrice ?? '',
-    localChildren: existing?.localChildPrice ?? '',
-    foreignAdults: existing?.foreignAdultPrice ?? '',
-    foreignChildren: existing?.foreignChildPrice ?? '',
+  const [prices, setPrices] = useState<Record<PriceKey, string>>({
+    localAdults: digitsOnly(existing?.localAdultPrice ?? ''),
+    localChildren: digitsOnly(existing?.localChildPrice ?? ''),
+    foreignAdults: digitsOnly(existing?.foreignAdultPrice ?? ''),
+    foreignChildren: digitsOnly(existing?.foreignChildPrice ?? ''),
   });
   const [ticketNote, setTicketNote] = useState(existing?.ticketNote ?? '');
 
@@ -235,7 +277,7 @@ export default function ContributionForm({
   const province = provinces.find((item) => item.id === provinceId);
   const latNum = Number(lat);
   const lngNum = Number(lng);
-  const hasCoordinates = lat.trim() !== '' && lng.trim() !== '' && !Number.isNaN(latNum) && !Number.isNaN(lngNum);
+  const hasCoordinates = COORDINATE_PATTERN.test(lat.trim()) && COORDINATE_PATTERN.test(lng.trim()) && Number.isFinite(latNum) && Number.isFinite(lngNum);
   const insideSriLanka = hasCoordinates && latNum >= 5.8 && latNum <= 9.95 && lngNum >= 79.4 && lngNum <= 82.0;
 
   const quality = useMemo(() => {
@@ -257,15 +299,32 @@ export default function ContributionForm({
   const toggle = (list: string[], value: string) => (list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
 
   const addHighlight = () => {
-    const value = highlightInput.trim();
-    if (!value || highlights.includes(value)) return;
+    const value = highlightInput.trim().replace(/\s+/g, ' ');
+    if (!value) return;
+    if (highlights.some((item) => item.toLowerCase() === value.toLowerCase())) {
+      setErrors((current) => ({ ...current, highlights: 'This highlight is already added.' }));
+      return;
+    }
+    if (highlights.length >= LIMITS.highlights) {
+      setErrors((current) => ({ ...current, highlights: `You can add up to ${LIMITS.highlights} highlights.` }));
+      return;
+    }
+    setErrors((current) => ({ ...current, highlights: undefined }));
     setHighlights((current) => [...current, value]);
     setHighlightInput('');
   };
 
   const saveTip = () => {
-    const text = tipDraft.trim();
-    if (!text) return;
+    const text = tipDraft.trim().replace(/\s+/g, ' ');
+    if (text.length < 10) {
+      setErrors((current) => ({ ...current, tips: 'A tip needs at least 10 characters.' }));
+      return;
+    }
+    if (tips.length >= LIMITS.tips) {
+      setErrors((current) => ({ ...current, tips: `You can add up to ${LIMITS.tips} tips.` }));
+      return;
+    }
+    setErrors((current) => ({ ...current, tips: undefined }));
     setTips((current) => [...current, { id: newId(), type: tipType, text }]);
     setTipDraft('');
     setComposerOpen(false);
@@ -335,21 +394,73 @@ export default function ContributionForm({
 
   const validate = (kind: 'draft' | 'review') => {
     const next: Errors = {};
-    if (!name.trim()) next.name = 'Location name is required.';
+    const review = kind === 'review';
+    const trimmedName = name.trim();
+    const trimmedCity = city.trim();
+    const trimmedSummary = summary.trim();
 
-    if (kind === 'review') {
+    // Name: always needed, even for a draft.
+    if (!trimmedName) next.name = 'Location name is required.';
+    else if (trimmedName.length < 3) next.name = 'Location name must be at least 3 characters.';
+    else if (trimmedName.length > LIMITS.name) next.name = `Location name must be ${LIMITS.name} characters or fewer.`;
+    else if (!/\p{L}/u.test(trimmedName)) next.name = 'Location name must contain letters.';
+
+    if (trimmedCity) {
+      if (trimmedCity.length < 2) next.city = 'City / town must be at least 2 characters.';
+      else if (trimmedCity.length > LIMITS.city) next.city = `City / town must be ${LIMITS.city} characters or fewer.`;
+      else if (!PLACE_NAME_PATTERN.test(trimmedCity)) next.city = 'Use letters only for the city / town (no numbers or symbols).';
+    }
+    if (trimmedSummary.length > LIMITS.summary) next.summary = `Keep the overview under ${LIMITS.summary} characters.`;
+
+    if (review) {
       if (!provinceId) next.provinceId = 'Select a province.';
       if (!district) next.district = 'Select a district.';
-      if (!city.trim()) next.city = 'Enter the nearest city or town.';
-      if (summary.trim().length < 80) next.summary = 'Write at least 80 characters about this destination.';
-      if (!insideSriLanka) next.coordinates = 'Enter valid coordinates located within Sri Lanka.';
+      if (!trimmedCity) next.city = 'Enter the nearest city or town.';
+      if (categoryIds.length === 0) next.categories = 'Select at least one category.';
+      if (trimmedSummary.length < LIMITS.summaryMin)
+        next.summary = `Write at least ${LIMITS.summaryMin} characters about this destination (${trimmedSummary.length}/${LIMITS.summaryMin}).`;
       if (!cover) next.coverPhoto = 'Upload a primary cover photo.';
     }
+
+    // Opening days and hours
     if (Boolean(openTime) !== Boolean(closeTime)) next.hours = 'Select both an opening and a closing time.';
+    else if (openTime && closeTime && openTime >= closeTime) next.hours = 'Closing time must be later than the opening time.';
+    if (openTime && closeTime && days.length === 0) next.days = 'Select the days this place is open.';
     if (season === OTHER_SEASON && !customSeason.trim()) next.season = 'Describe the seasonal window, or pick one from the list.';
 
+    // Ticket prices: whole numbers in LKR only.
+    if (!freeEntry) {
+      (Object.keys(prices) as PriceKey[]).forEach((key) => {
+        const value = prices[key].trim();
+        if (value && !PRICE_PATTERN.test(value)) next[key] = 'Enter numbers only (LKR, no decimals).';
+        else if (value && Number(value) <= 0) next[key] = 'Price must be more than 0. Tick Free Entry if there is no charge.';
+      });
+      if (review && Object.values(prices).every((value) => !value.trim()))
+        next.prices = 'Add at least one ticket price, or tick Free Entry.';
+      const local = Number(prices.localAdults) || 0;
+      const localChild = Number(prices.localChildren) || 0;
+      const foreign = Number(prices.foreignAdults) || 0;
+      const foreignChild = Number(prices.foreignChildren) || 0;
+      if (!next.localChildren && local && localChild > local) next.localChildren = 'Child price should not be higher than the adult price.';
+      if (!next.foreignChildren && foreign && foreignChild > foreign) next.foreignChildren = 'Child price should not be higher than the adult price.';
+    }
+    if (ticketNote.trim().length > LIMITS.ticketNote) next.ticketNote = `Keep the note under ${LIMITS.ticketNote} characters.`;
+
+    // Coordinates: optional for a draft, but must be valid when typed; required for review.
+    const typedCoordinates = lat.trim() !== '' || lng.trim() !== '';
+    if (typedCoordinates && !hasCoordinates) next.coordinates = 'Latitude and longitude must both be decimal numbers, e.g. 7.9568.';
+    else if (hasCoordinates && !insideSriLanka) next.coordinates = 'These coordinates are outside Sri Lanka. Pick the spot on the map.';
+    else if (review && !hasCoordinates) next.coordinates = 'Pick the location on the map, or enter its latitude and longitude.';
+
     setErrors(next);
-    return Object.keys(next).length === 0;
+    const valid = Object.keys(next).length === 0;
+    if (!valid) {
+      // Bring the first problem into view once the messages have rendered.
+      requestAnimationFrame(() =>
+        document.querySelector('[data-field-error]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+      );
+    }
+    return valid;
   };
 
   const submit = async (kind: 'draft' | 'review') => {
@@ -407,6 +518,28 @@ export default function ContributionForm({
       topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
+
+  // Ticket fields accept digits only: anything else typed or pasted is dropped.
+  const priceInput = (key: PriceKey, placeholder: string) => (
+    <div className="relative">
+      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--cf-subtle,#6d7280)]">Rs.</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="off"
+        value={prices[key]}
+        onChange={(event) => {
+          setPrices((current) => ({ ...current, [key]: digitsOnly(event.target.value) }));
+          setErrors((current) => ({ ...current, [key]: undefined, prices: undefined }));
+        }}
+        disabled={freeEntry}
+        placeholder={placeholder}
+        aria-invalid={Boolean(errors[key])}
+        className={`${inputClass} pl-10 tabular-nums`}
+      />
+    </div>
+  );
 
   const photoCount = gallery.length;
 
@@ -493,7 +626,7 @@ export default function ContributionForm({
         >
           <div className="space-y-4">
             <Field label="Location Name" required error={errors.name}>
-              <input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Pidurangala Rock Sanctuary" className={inputClass} />
+              <input value={name} onChange={(event) => setName(event.target.value)} maxLength={LIMITS.name} placeholder="e.g. Pidurangala Rock Sanctuary" className={inputClass} />
             </Field>
 
             <div className="grid gap-4 md:grid-cols-3">
@@ -525,13 +658,13 @@ export default function ContributionForm({
                 </select>
               </Field>
               <Field label="Nearest City / Town" required error={errors.city}>
-                <input value={city} onChange={(event) => setCity(event.target.value)} placeholder="e.g. Sigiriya" className={inputClass} />
+                <input value={city} onChange={(event) => setCity(event.target.value)} maxLength={LIMITS.city} placeholder="e.g. Sigiriya" className={inputClass} />
               </Field>
             </div>
 
             <div>
               <span className="mb-1.5 block text-[0.72rem] font-bold uppercase tracking-[0.04em] text-[var(--cf-muted,#4e5568)]">
-                Category &amp; Themes <span className="font-medium normal-case tracking-normal text-[var(--cf-subtle,#6d7280)]">(Select all that apply)</span>
+                Category &amp; Themes *{' '}<span className="font-medium normal-case tracking-normal text-[var(--cf-subtle,#6d7280)]">(Select all that apply)</span>
               </span>
               <div className="flex flex-wrap gap-2">
                 {categories.map((category) => {
@@ -554,6 +687,7 @@ export default function ContributionForm({
                   );
                 })}
               </div>
+              <FieldError message={errors.categories} />
             </div>
           </div>
         </SectionCard>
@@ -575,9 +709,15 @@ export default function ContributionForm({
                 value={summary}
                 onChange={(event) => setSummary(event.target.value)}
                 rows={5}
+                maxLength={LIMITS.summary}
                 placeholder="Describe what makes this destination special, its history, and what visitors can expect."
                 className={`${inputClass} resize-y`}
               />
+              <span
+                className={`mt-1 block text-right text-[0.68rem] font-semibold ${summary.trim().length >= LIMITS.summaryMin ? 'text-[#0b6b3a]' : 'text-[var(--cf-subtle,#6d7280)]'}`}
+              >
+                {summary.trim().length} / {LIMITS.summaryMin} minimum characters
+              </span>
             </Field>
 
             <div>
@@ -609,6 +749,7 @@ export default function ContributionForm({
                       addHighlight();
                     }
                   }}
+                  maxLength={LIMITS.highlight}
                   placeholder="Type highlight and click Add (e.g. Rare endemic bird sightings)"
                   className={inputClass}
                 />
@@ -616,6 +757,7 @@ export default function ContributionForm({
                   Add Highlight
                 </button>
               </div>
+              <FieldError message={errors.highlights} />
             </div>
 
             <div className="grid gap-5 lg:grid-cols-2">
@@ -666,6 +808,7 @@ export default function ContributionForm({
                   />
                   Open All Days (Year-round access)
                 </label>
+                <FieldError message={errors.days} />
 
                 <div className="mt-4 space-y-3">
                   <div>
@@ -694,7 +837,7 @@ export default function ContributionForm({
                         </select>
                       </label>
                     </div>
-                    {errors.hours ? <span className="mt-1 block text-xs font-medium text-[#c4161c]">{errors.hours}</span> : null}
+                    <FieldError message={errors.hours} />
                   </div>
                   <Field label="Ideal Seasonal Window" error={season === OTHER_SEASON ? undefined : errors.season}>
                     <select value={season} onChange={(event) => setSeason(event.target.value)} className={inputClass}>
@@ -731,60 +874,40 @@ export default function ContributionForm({
                     Ticket &amp; Entry Pricing
                   </h3>
                   <label className="flex items-center gap-2 text-xs font-medium text-[var(--cf-muted,#4e5568)]">
-                    <input type="checkbox" checked={freeEntry} onChange={(event) => setFreeEntry(event.target.checked)} className="h-4 w-4 accent-[var(--cf-accent,#0d4abe)]" />
+                    <input type="checkbox" checked={freeEntry} onChange={(event) => {
+                        setFreeEntry(event.target.checked);
+                        setErrors((current) => ({ ...current, prices: undefined, localAdults: undefined, localChildren: undefined, foreignAdults: undefined, foreignChildren: undefined }));
+                      }} className="h-4 w-4 accent-[var(--cf-accent,#0d4abe)]" />
                     Free Entry
                   </label>
                 </div>
 
+                <p className="mt-1 text-[0.68rem] text-[var(--cf-subtle,#6d7280)]">Whole numbers in Sri Lankan Rupees (LKR) only. Leave a field empty if it does not apply.</p>
+
                 <p className="mt-4 text-[0.72rem] font-bold uppercase tracking-[0.04em] text-[var(--cf-muted,#4e5568)]">Local Visitors</p>
                 <div className="mt-2 grid grid-cols-2 gap-3">
-                  <Field label="Local Adults (LKR)">
-                    <input
-                      inputMode="numeric"
-                      value={prices.localAdults}
-                      onChange={(event) => setPrices({ ...prices, localAdults: event.target.value })}
-                      disabled={freeEntry}
-                      placeholder="100"
-                      className={inputClass}
-                    />
+                  <Field label="Local Adults (LKR)" error={errors.localAdults}>
+                    {priceInput('localAdults', '100')}
                   </Field>
-                  <Field label="Local Children (LKR)">
-                    <input
-                      inputMode="numeric"
-                      value={prices.localChildren}
-                      onChange={(event) => setPrices({ ...prices, localChildren: event.target.value })}
-                      disabled={freeEntry}
-                      placeholder="50"
-                      className={inputClass}
-                    />
+                  <Field label="Local Children (LKR)" error={errors.localChildren}>
+                    {priceInput('localChildren', '50')}
                   </Field>
                 </div>
 
                 <p className="mt-4 text-[0.72rem] font-bold uppercase tracking-[0.04em] text-[var(--cf-muted,#4e5568)]">Foreign Visitors</p>
                 <div className="mt-2 grid grid-cols-2 gap-3">
-                  <Field label="Foreign Adults (LKR / USD)">
-                    <input
-                      value={prices.foreignAdults}
-                      onChange={(event) => setPrices({ ...prices, foreignAdults: event.target.value })}
-                      disabled={freeEntry}
-                      placeholder="LKR 1,000 (~$3.50)"
-                      className={inputClass}
-                    />
+                  <Field label="Foreign Adults (LKR)" error={errors.foreignAdults}>
+                    {priceInput('foreignAdults', '1000')}
                   </Field>
-                  <Field label="Foreign Children (LKR / USD)">
-                    <input
-                      value={prices.foreignChildren}
-                      onChange={(event) => setPrices({ ...prices, foreignChildren: event.target.value })}
-                      disabled={freeEntry}
-                      placeholder="LKR 500 (~$1.75)"
-                      className={inputClass}
-                    />
+                  <Field label="Foreign Children (LKR)" error={errors.foreignChildren}>
+                    {priceInput('foreignChildren', '500')}
                   </Field>
                 </div>
+                <FieldError message={errors.prices} />
 
                 <div className="mt-4">
-                  <Field label="Note">
-                    <input value={ticketNote} onChange={(event) => setTicketNote(event.target.value)} placeholder="e.g. Temple donation ticket collected at monastery base" className={inputClass} />
+                  <Field label="Note" error={errors.ticketNote}>
+                    <input value={ticketNote} onChange={(event) => setTicketNote(event.target.value)} maxLength={LIMITS.ticketNote} placeholder="e.g. Temple donation ticket collected at monastery base" className={inputClass} />
                   </Field>
                 </div>
               </div>
@@ -816,10 +939,10 @@ export default function ContributionForm({
 
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Latitude" error={errors.coordinates}>
-                  <input inputMode="decimal" value={lat} onChange={(event) => setLat(event.target.value)} placeholder="7.9658" className={inputClass} />
+                  <input inputMode="decimal" value={lat} onChange={(event) => setLat(event.target.value.replace(/[^\d.-]/g, ''))} placeholder="7.9658" className={inputClass} />
                 </Field>
                 <Field label="Longitude">
-                  <input inputMode="decimal" value={lng} onChange={(event) => setLng(event.target.value)} placeholder="80.7619" className={inputClass} />
+                  <input inputMode="decimal" value={lng} onChange={(event) => setLng(event.target.value.replace(/[^\d.-]/g, ''))} placeholder="80.7619" className={inputClass} />
                 </Field>
               </div>
 
@@ -911,11 +1034,13 @@ export default function ContributionForm({
                     value={tipDraft}
                     onChange={(event) => setTipDraft(event.target.value)}
                     rows={3}
+                    maxLength={LIMITS.tip}
                     placeholder="Provide clear, actionable guidance for incoming travelers visiting this spot..."
                     className={`${inputClass} resize-y`}
                   />
                 </Field>
               </div>
+              <FieldError message={errors.tips} />
               <div className="mt-3 flex justify-end gap-2">
                 <button type="button" onClick={() => setTipDraft('')} className={outlineButton}>
                   Clear
@@ -995,7 +1120,7 @@ export default function ContributionForm({
               </div>
             )}
           </div>
-          {errors.coverPhoto ? <p className="mt-1 text-xs font-medium text-[#c4161c]">{errors.coverPhoto}</p> : null}
+          <FieldError message={errors.coverPhoto} />
           {photoError ? <p className="mt-1 text-xs font-medium text-[#c4161c]">{photoError}</p> : null}
 
           <div className="mt-6 flex items-center justify-between gap-3">
