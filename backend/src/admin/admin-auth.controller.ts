@@ -3,6 +3,7 @@ import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { LoginDto } from '../auth/dto/login.dto';
 import { AdminService } from './admin.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { AdminForgotPasswordDto, AdminResetPasswordDto } from './dto/password-reset.dto';
 import { AdminAuthGuard, type AdminRequest } from './guards/admin-auth.guard';
 
 @Controller('admin/auth')
@@ -15,6 +16,22 @@ export class AdminAuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   login(@Body() dto: LoginDto) {
     return this.admins.login(dto);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 15 * 60_000 } })
+  forgotPassword(@Body() dto: AdminForgotPasswordDto) {
+    return this.admins.requestPasswordReset(dto);
+  }
+
+  @Post('reset-password')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 15 * 60_000 } })
+  resetPassword(@Body() dto: AdminResetPasswordDto) {
+    return this.admins.resetPassword(dto);
   }
 
   @Get('me')

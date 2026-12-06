@@ -23,6 +23,8 @@ export type PasswordResetMail = {
   recipientName: string;
   resetUrl: string;
   minutesValid: number;
+  // Shown in the subject and text, e.g. "admin" for the admin portal.
+  accountLabel?: string;
 };
 
 const escapeHtml = (value: string) =>
@@ -133,12 +135,13 @@ export class MailService {
   }
 
   // Never throws: the caller always answers the same way so nobody can learn which emails have accounts.
-  async sendPasswordReset({ to, recipientName, resetUrl, minutesValid }: PasswordResetMail) {
-    const subject = 'Reset your EVOLANKA password';
+  async sendPasswordReset({ to, recipientName, resetUrl, minutesValid, accountLabel }: PasswordResetMail) {
+    const account = accountLabel ? `EVOLANKA ${accountLabel} account` : 'EVOLANKA account';
+    const subject = accountLabel ? `Reset your EVOLANKA ${accountLabel} password` : 'Reset your EVOLANKA password';
     const text = [
       `Hi ${recipientName},`,
       '',
-      'We received a request to reset the password for your EVOLANKA account.',
+      `We received a request to reset the password for your ${account}.`,
       `Open this link to choose a new password (it expires in ${minutesValid} minutes and works once):`,
       resetUrl,
       '',
@@ -146,7 +149,7 @@ export class MailService {
     ].join('\n');
     const html = `
       <p>Hi ${escapeHtml(recipientName)},</p>
-      <p>We received a request to reset the password for your EVOLANKA account.</p>
+      <p>We received a request to reset the password for your ${escapeHtml(account)}.</p>
       <p><a href="${escapeHtml(resetUrl)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#001a43;color:#fff;font-weight:bold;text-decoration:none">Reset my password</a></p>
       <p style="color:#566277;font-size:13px">This link expires in ${minutesValid} minutes and can be used once.<br />If you didn't ask for this, you can ignore this email. Your password will not change.</p>`;
 

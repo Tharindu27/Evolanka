@@ -10,7 +10,7 @@ const BASE = "/dashboard/admin";
 
 const navItems = [
   { id: "overview", label: "Overview", icon: "dashboard" },
-  { id: "providers", label: "Service Providers", icon: "storefront", badge: "providers" },
+  { id: "providers", label: "Service Providers", icon: "storefront" },
   { id: "tourists", label: "Tourists", icon: "groups" },
   { id: "listings", label: "Listings", icon: "inventory_2", badge: "listings" },
   { id: "bookings", label: "Bookings", icon: "calendar_month" },

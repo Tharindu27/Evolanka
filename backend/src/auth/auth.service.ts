@@ -10,6 +10,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { assertNotBanned } from '../common/account-status';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -109,6 +110,7 @@ export class AuthService {
   async loginTourist(dto: LoginDto) {
     const tourist = await this.prisma.tourist.findUnique({ where: { email: dto.email.toLowerCase() } });
     await this.assertPassword(dto.password, tourist?.password);
+    assertNotBanned(tourist);
     return this.issueToken({ id: tourist!.touristId, name: tourist!.name, email: tourist!.email, role: 'tourist' });
   }
 
@@ -154,6 +156,7 @@ export class AuthService {
   async loginProvider(dto: LoginDto) {
     const provider = await this.prisma.provider.findUnique({ where: { email: dto.email.toLowerCase() } });
     await this.assertPassword(dto.password, provider?.password);
+    assertNotBanned(provider);
     return this.issueToken({ id: provider!.providerId, name: provider!.name, email: provider!.email, role: 'provider' });
   }
 
@@ -334,6 +337,7 @@ export class AuthService {
         this.rethrowDuplicate(error);
       }
     }
+    assertNotBanned(tourist);
     return this.issueToken({ id: tourist.touristId, name: tourist.name, email: tourist.email, role: 'tourist' });
   }
 

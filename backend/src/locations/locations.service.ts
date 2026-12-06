@@ -8,6 +8,7 @@ import { MailService } from '../mail/mail.service';
 import { CloudinaryService } from '../media/cloudinary.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LocationInputDto } from './dto/location-input.dto';
+import { assertCanContribute, loadAccountState } from '../common/account-status';
 import { MAX_GALLERY_PHOTOS } from './location-images';
 
 export type LocationFiles = { cover?: Express.Multer.File[]; gallery?: Express.Multer.File[] };
@@ -103,11 +104,12 @@ export class LocationsService {
 
   async submit(owner: Owner, raw: string, files: LocationFiles) {
     const input = await this.parseInput(raw);
+    const select = { name: true, accountStatus: true, accountStatusReason: true } as const;
     const account =
       owner.role === 'tourist'
-        ? await this.prisma.tourist.findUnique({ where: { touristId: owner.id }, select: { name: true } })
-        : await this.prisma.provider.findUnique({ where: { providerId: owner.id }, select: { name: true } });
-    if (!account) throw new ForbiddenException('This account no longer exists');
+        ? await this.prisma.tourist.findUnique({ where: { touristId: owner.id }, select })
+        : await this.prisma.provider.findUnique({ where: { providerId: owner.id }, select });
+    assertCanContribute(account);
 
     const draft = input.draft === true;
     this.assertComplete(input, { draft, needsCover: !draft, files });
@@ -123,6 +125,7 @@ export class LocationsService {
 
   // Edits a draft (or a rejected location) and saves it again as a draft or sends it for review.
   async updateMine(owner: Owner, id: number, raw: string, files: LocationFiles) {
+    assertCanContribute(await loadAccountState(this.prisma, owner.role, owner.id));
     const input = await this.parseInput(raw);
     const current = await this.prisma.location.findFirst({
       where: { locationId: id, ...this.ownedBy(owner) },

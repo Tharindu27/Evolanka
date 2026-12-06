@@ -74,6 +74,13 @@ export const adminLogin = async (input: { email: string; password: string }) => 
   return data.admin;
 };
 
+// Always the same answer, whether or not the email belongs to an admin.
+export const requestAdminPasswordReset = async (email: string) =>
+  (await adminApi.post<{ message: string }>('/admin/auth/forgot-password', { email })).data;
+
+export const resetAdminPassword = async (input: { token: string; password: string }) =>
+  (await adminApi.post<{ message: string }>('/admin/auth/reset-password', input)).data;
+
 export const fetchCurrentAdmin = async () => (await adminApi.get<AdminAccount>('/admin/auth/me')).data;
 
 export const changeAdminPassword = async (input: { currentPassword: string; newPassword: string }) =>
@@ -110,3 +117,81 @@ export const rejectLocation = async (id: number, reason?: string) =>
 // Undoes an approval so the location goes back to Pending.
 export const reviseLocation = async (id: number) =>
   (await adminApi.patch<{ location: ApiLocation }>(`/admin/locations/${id}/revise`)).data;
+
+// ---- tourist and provider accounts --------------------------------------------
+
+export type AccountKind = 'tourists' | 'providers';
+export type AccountStatusCode = 'ACTIVE' | 'RESTRICTED' | 'BANNED';
+
+export const accountStatusLabels: Record<AccountStatusCode, string> = {
+  ACTIVE: 'Active',
+  RESTRICTED: 'Restricted',
+  BANNED: 'Banned',
+};
+
+export type UserAccount = {
+  id: number;
+  name: string;
+  email: string;
+  mobileNumber: string | null;
+  country: string | null;
+  profilePicture: string | null;
+  joinedAt: string;
+  status: AccountStatusCode;
+  statusReason: string | null;
+  statusChangedAt: string | null;
+  socialSuspendedUntil: string | null;
+  locationCount: number;
+  postCount: number;
+};
+
+export type UserAccountDetail = UserAccount & {
+  gender: string | null;
+  bio: string | null;
+  dateOfBirth: string | null;
+  nativeLanguage: string | null;
+  nic?: string | null;
+  passportNumber?: string | null;
+  locations: { id: number; name: string; district: string | null; status: string; submittedAt: string }[];
+  posts: { id: number; caption: string; status: string; createdAt: string }[];
+};
+
+export const fetchUserAccounts = async (kind: AccountKind) => (await adminApi.get<UserAccount[]>(`/admin/users/${kind}`)).data;
+
+export const fetchUserAccount = async (kind: AccountKind, id: number) =>
+  (await adminApi.get<UserAccountDetail>(`/admin/users/${kind}/${id}`)).data;
+
+export const setUserAccountStatus = async (kind: AccountKind, id: number, status: AccountStatusCode, reason?: string) =>
+  (await adminApi.patch<{ message: string; account: UserAccount }>(`/admin/users/${kind}/${id}/status`, { status, reason })).data;
+
+// ---- provider listings ---------------------------------------------------------
+
+export type ListingCategory = 'HOTEL' | 'TOUR_GUIDE' | 'RENTAL' | 'TAXI';
+
+export const listingCategoryLabels: Record<ListingCategory, string> = {
+  HOTEL: 'Hotel',
+  TOUR_GUIDE: 'Tour Guide',
+  RENTAL: 'Rental',
+  TAXI: 'Taxi',
+};
+
+export type ProviderListing = {
+  id: string;
+  category: ListingCategory;
+  title: string;
+  location: string | null;
+  price: string | null;
+  status: string;
+  createdAt: string;
+  coverImage: string | null;
+  details: Record<string, string>;
+};
+
+export type ProviderListings = {
+  provider: UserAccount;
+  categories: { category: ListingCategory; connected: boolean; count: number }[];
+  listings: ProviderListing[];
+};
+
+export const fetchProviderListings = async (providerId: number) =>
+  (await adminApi.get<ProviderListings>(`/admin/users/providers/${providerId}/listings`)).data;

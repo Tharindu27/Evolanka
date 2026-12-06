@@ -12,6 +12,7 @@ import { CloudinaryService } from '../media/cloudinary.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PostInputDto } from './dto/post-input.dto';
 import { isVideoFile, MAX_POST_MEDIA } from './post-media';
+import { assertCanContribute } from '../common/account-status';
 import { accountTypeOf, authorKey, isSuspended, postInclude, toPostView, type Viewer } from './post-views';
 
 const STORY_LIFETIME_MS = 24 * 60 * 60 * 1000;
@@ -361,7 +362,7 @@ export class PostsService {
   }
 
   private async account(viewer: Viewer) {
-    const select = { name: true, socialSuspendedUntil: true, socialSuspendReason: true } as const;
+    const select = { name: true, socialSuspendedUntil: true, socialSuspendReason: true, accountStatus: true, accountStatusReason: true } as const;
     const account =
       viewer.role === 'tourist'
         ? await this.prisma.tourist.findUnique({ where: { touristId: viewer.id }, select })
@@ -372,6 +373,7 @@ export class PostsService {
 
   private async assertCanPost(viewer: Viewer) {
     const account = await this.account(viewer);
+    assertCanContribute(account);
     if (isSuspended(account.socialSuspendedUntil)) {
       const until = (account.socialSuspendedUntil as Date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
       throw new ForbiddenException(

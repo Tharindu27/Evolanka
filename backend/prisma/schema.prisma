@@ -30,6 +30,11 @@ model Tourist {
   updatedAt      DateTime   @updatedAt
   locations      Location[]
 
+  // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
+  accountStatus       AccountStatus @default(ACTIVE)
+  accountStatusReason String?
+  accountStatusAt     DateTime?
+
   socialSuspendedUntil DateTime?
   socialSuspendReason  String?
   posts                Post[]
@@ -54,11 +59,22 @@ model Provider {
   updatedAt      DateTime   @updatedAt
   locations      Location[]
 
+  // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
+  accountStatus       AccountStatus @default(ACTIVE)
+  accountStatusReason String?
+  accountStatusAt     DateTime?
+
   socialSuspendedUntil DateTime?
   socialSuspendReason  String?
   posts                Post[]
   stories              Story[]
   moderationNotices    ModerationNotice[]
+}
+
+enum AccountStatus {
+  ACTIVE
+  RESTRICTED
+  BANNED
 }
 
 enum AdminRole {

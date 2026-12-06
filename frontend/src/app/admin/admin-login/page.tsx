@@ -97,6 +97,9 @@ export default function AdminLoginPage() {
 							<div className="space-y-2">
 								<div className="flex items-center justify-between">
 									<label htmlFor="admin-password" className="text-sm font-semibold text-[#183354]">Password</label>
+									<Link href="/admin/forgot-password" className="text-xs font-semibold text-[#315b96] transition hover:text-[#001a43] hover:underline">
+										Forgot password?
+									</Link>
 								</div>
 								<div className="relative">
 									<svg aria-hidden="true" viewBox="0 0 24 24" className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 fill-none stroke-[#718096] stroke-[1.7]">
