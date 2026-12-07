@@ -1,7 +1,6 @@
 -- CreateEnum
 CREATE TYPE "TourGuideStatus" AS ENUM ('PENDING', 'ACTIVE', 'REJECTED', 'SUSPENDED');
 
-
 -- CreateTable
 CREATE TABLE "TourGuide" (
     "tourGuideId" SERIAL NOT NULL,
