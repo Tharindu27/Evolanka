@@ -42,28 +42,38 @@ export class TouristGuideBookingsController {
   }
 }
 
-@Controller('tour-guides/me')
+@Controller('tour-guides/me/:tourGuideId')
 @UseGuards(JwtAuthGuard)
 export class GuideActivityController {
   constructor(private readonly bookings: GuideBookingsService) {}
 
   @Get('activity')
-  activity(@Req() req: AuthRequest) {
-    return this.bookings.activity(roleId(req, 'provider'));
+  activity(@Req() req: AuthRequest, @Param('tourGuideId', ParseIntPipe) tourGuideId: number) {
+    return this.bookings.activity(roleId(req, 'provider'), tourGuideId);
   }
 
   @Patch('bookings/:id/status')
-  status(@Req() req: AuthRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: GuideBookingStatusDto) {
-    return this.bookings.setStatus(roleId(req, 'provider'), id, dto.status);
+  status(
+    @Req() req: AuthRequest,
+    @Param('tourGuideId', ParseIntPipe) tourGuideId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: GuideBookingStatusDto,
+  ) {
+    return this.bookings.setStatus(roleId(req, 'provider'), tourGuideId, id, dto.status);
   }
 
   @Put('blocked-dates')
-  blocked(@Req() req: AuthRequest, @Body() dto: BlockedDatesDto) {
-    return this.bookings.updateBlocked(roleId(req, 'provider'), dto);
+  blocked(@Req() req: AuthRequest, @Param('tourGuideId', ParseIntPipe) tourGuideId: number, @Body() dto: BlockedDatesDto) {
+    return this.bookings.updateBlocked(roleId(req, 'provider'), tourGuideId, dto);
   }
 
   @Patch('reviews/:id/reply')
-  reply(@Req() req: AuthRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: ReplyGuideReviewDto) {
-    return this.bookings.reply(roleId(req, 'provider'), id, dto.reply);
+  reply(
+    @Req() req: AuthRequest,
+    @Param('tourGuideId', ParseIntPipe) tourGuideId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReplyGuideReviewDto,
+  ) {
+    return this.bookings.reply(roleId(req, 'provider'), tourGuideId, id, dto.reply);
   }
 }

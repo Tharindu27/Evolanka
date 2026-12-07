@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import HotelDashboardTopbar from "./HotelDashboardTopbar";
 import HotelDashboardSidebar from "./HotelDashboardSidebar";
+import { hotelListingName } from "@/data/provider-listings-data/hotel-listings";
 
 interface HotelOwnerShellProps {
   hotelId: string;
@@ -12,9 +13,10 @@ interface HotelOwnerShellProps {
 
 export default function HotelOwnerShell({
   hotelId,
-  hotelName = "Grand Azure Villa",
+  hotelName,
   children,
 }: HotelOwnerShellProps) {
+  const displayName = hotelName ?? hotelListingName(hotelId) ?? "Grand Azure Villa";
   // Theme state: defaults to light mode to match the rest of Evolanka, while supporting dark toggle
   const [isDark, setIsDark] = useState<boolean>(false);
   const [mounted, setMounted] = useState<boolean>(false);
@@ -51,7 +53,7 @@ export default function HotelOwnerShell({
         onToggleTheme={handleToggleTheme}
       />
       <div className="flex flex-1 min-h-0">
-        <HotelDashboardSidebar hotelId={hotelId} hotelName={hotelName} />
+        <HotelDashboardSidebar hotelId={hotelId} hotelName={displayName} />
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-8 overflow-y-auto max-w-7xl mx-auto">
           {children}
         </main>

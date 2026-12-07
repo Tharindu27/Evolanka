@@ -1,4 +1,17 @@
-import { Body, Controller, ForbiddenException, Get, Param, ParseIntPipe, Post, Req, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  Req,
+  UploadedFiles,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
 import { JwtAuthGuard, type AuthRequest } from '../common/guards/jwt-auth.guard';
 import { SubmitRentalDto } from './dto/rental.dto';
 import { rentalFiles } from './rental-files';
@@ -16,13 +29,24 @@ export class RentalsController {
 
   @Post('application')
   @UseInterceptors(rentalFiles())
-  apply(@Req() req: AuthRequest, @Body() dto: SubmitRentalDto, @UploadedFiles() files: RentalFiles) {
-    return this.rentals.submit(providerId(req), dto.data, files ?? {});
+  apply(
+    @Req() req: AuthRequest,
+    @Body() dto: SubmitRentalDto,
+    @UploadedFiles() files: RentalFiles,
+    @Query('rentalId', new ParseIntPipe({ optional: true })) rentalId?: number,
+  ) {
+    return this.rentals.submit(providerId(req), dto.data, files ?? {}, rentalId);
   }
 
+  // Every rental service the provider has registered, oldest first.
   @Get('me')
   mine(@Req() req: AuthRequest) {
-    return this.rentals.getMine(providerId(req));
+    return this.rentals.listMine(providerId(req));
+  }
+
+  @Get('me/:rentalId')
+  one(@Req() req: AuthRequest, @Param('rentalId', ParseIntPipe) rentalId: number) {
+    return this.rentals.getMine(providerId(req), rentalId);
   }
 }
 

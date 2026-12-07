@@ -284,12 +284,12 @@ export default function GuideProviderDashboard({ guide, onSave }: GuideProviderD
 
   const loadActivity = useCallback(async () => {
     try {
-      setActivity(await fetchGuideActivity());
+      setActivity(await fetchGuideActivity(guide.tourGuideId));
       setActivityError('');
     } catch (error) {
       setActivityError(getErrorMessage(error));
     }
-  }, []);
+  }, [guide.tourGuideId]);
 
   useEffect(() => {
     // Defer so the state updates happen after the effect has run, not during it.
@@ -343,7 +343,7 @@ export default function GuideProviderDashboard({ guide, onSave }: GuideProviderD
       COMPLETED: `Booking #${booking.reference} marked as completed.`,
       CANCELLED: `Booking #${booking.reference} cancelled. The dates are open again.`,
     };
-    void applyChange(setGuideBookingStatus(booking.id, status), messages[status]).then((ok) => {
+    void applyChange(setGuideBookingStatus(guide.tourGuideId, booking.id, status), messages[status]).then((ok) => {
       if (ok) setSelectedBooking(null);
     });
   }
@@ -360,7 +360,7 @@ export default function GuideProviderDashboard({ guide, onSave }: GuideProviderD
     }
 
     void applyChange(
-      updateGuideBlockedDates(isSelectedDateBlocked ? { unblock: [activeSelectedDateKey] } : { block: [activeSelectedDateKey] }),
+      updateGuideBlockedDates(guide.tourGuideId, isSelectedDateBlocked ? { unblock: [activeSelectedDateKey] } : { block: [activeSelectedDateKey] }),
       isSelectedDateBlocked ? 'Date reopened for bookings.' : 'Date blocked. Travelers cannot book it.',
     );
   }
@@ -379,7 +379,7 @@ export default function GuideProviderDashboard({ guide, onSave }: GuideProviderD
   async function sendReply(reviewId: number) {
     const reply = (replyDrafts[reviewId] ?? '').trim();
     if (!reply) return;
-    if (await applyChange(replyToGuideReview(reviewId, reply), 'Your reply is now public.')) setReplyOpen(null);
+    if (await applyChange(replyToGuideReview(guide.tourGuideId, reviewId, reply), 'Your reply is now public.')) setReplyOpen(null);
   }
 
   function downloadStatement() {
@@ -475,7 +475,7 @@ export default function GuideProviderDashboard({ guide, onSave }: GuideProviderD
       setNotice('There are no open weekend dates left to block in this month.');
       return;
     }
-    void applyChange(updateGuideBlockedDates({ block: toBlock }), 'Open weekends in the displayed month were blocked.');
+    void applyChange(updateGuideBlockedDates(guide.tourGuideId, { block: toBlock }), 'Open weekends in the displayed month were blocked.');
   }
 
   function clearVisibleMonthAvailability() {
@@ -489,7 +489,7 @@ export default function GuideProviderDashboard({ guide, onSave }: GuideProviderD
       setNotice('No blocked dates in the displayed month.');
       return;
     }
-    void applyChange(updateGuideBlockedDates({ unblock: toOpen }), 'Blocked dates in the displayed month were reopened.');
+    void applyChange(updateGuideBlockedDates(guide.tourGuideId, { unblock: toOpen }), 'Blocked dates in the displayed month were reopened.');
   }
 
   function copyPreviousMonthAvailability() {
@@ -514,7 +514,7 @@ export default function GuideProviderDashboard({ guide, onSave }: GuideProviderD
       setNotice('None of the previous month’s blocked days can be copied here.');
       return;
     }
-    void applyChange(updateGuideBlockedDates({ block: copiedDates }), 'The previous month’s blocked dates were copied.');
+    void applyChange(updateGuideBlockedDates(guide.tourGuideId, { block: copiedDates }), 'The previous month’s blocked dates were copied.');
   }
 
   function renderCalendar(compact = false) {

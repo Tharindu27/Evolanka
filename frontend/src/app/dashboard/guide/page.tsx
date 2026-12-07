@@ -6,6 +6,10 @@ export const metadata: Metadata = {
   description: 'Manage your EVOLANKA tour guide profile.',
 };
 
-export default function GuideProviderDashboardPage() {
-  return <GuideDashboardLoader />;
+// ?guide=<id> chooses which of the provider's tour guide profiles to manage.
+export default async function GuideProviderDashboardPage({ searchParams }: PageProps<'/dashboard/guide'>) {
+  const { guide } = await searchParams;
+  const tourGuideId = typeof guide === 'string' && /^\d+$/.test(guide) ? Number(guide) : undefined;
+  // Keyed so switching profiles starts from a clean dashboard instead of showing the previous one's data.
+  return <GuideDashboardLoader key={tourGuideId ?? 'first'} tourGuideId={tourGuideId} />;
 }

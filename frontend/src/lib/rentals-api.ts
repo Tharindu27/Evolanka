@@ -82,27 +82,22 @@ export type PublicRentalService = {
 
 const authHeaders = () => ({ Authorization: `Bearer ${getToken('provider')}` });
 
-export const fetchMyRentalService = async () => (await api.get<MyRentalService>('/rentals/me', { headers: authHeaders() })).data;
+// Every rental service the signed-in provider has registered, oldest first; empty when they have none yet.
+export const fetchMyRentalServices = async () =>
+  (await api.get<MyRentalService[]>('/rentals/me', { headers: authHeaders() })).data;
 
-// Resolves to null when the signed-in provider has not registered a rental service yet.
-export const findMyRentalService = async () => {
-  try {
-    return await fetchMyRentalService();
-  } catch (error) {
-    if ((error as { response?: { status?: number } }).response?.status === 404) return null;
-    throw error;
-  }
-};
-
+// Registers another rental service; with rentalId, resubmits that one instead.
 export const submitRentalApplication = async (
   application: RentalApplication,
   files: Partial<Record<RentalDocumentType, File>>,
+  rentalId?: number,
 ) => {
   const body = new FormData();
   body.append('data', JSON.stringify(application));
   for (const [type, file] of Object.entries(files)) if (file) body.append(type, file);
   return (
     await api.post<MyRentalService>('/rentals/application', body, {
+      params: rentalId ? { rentalId } : undefined,
       headers: { ...authHeaders(), 'Content-Type': 'multipart/form-data' },
     })
   ).data;
@@ -146,16 +141,17 @@ export type VehicleInput = {
 
 export type VehicleUpdate = Partial<VehicleInput> & { status?: VehicleStatus };
 
-export const fetchMyFleet = async () => (await api.get<RentalVehicle[]>('/rentals/me/vehicles', { headers: authHeaders() })).data;
+export const fetchMyFleet = async (rentalId: number) =>
+  (await api.get<RentalVehicle[]>(`/rentals/me/${rentalId}/vehicles`, { headers: authHeaders() })).data;
 
-export const addFleetVehicle = async (input: VehicleInput) =>
-  (await api.post<RentalVehicle[]>('/rentals/me/vehicles', input, { headers: authHeaders() })).data;
+export const addFleetVehicle = async (rentalId: number, input: VehicleInput) =>
+  (await api.post<RentalVehicle[]>(`/rentals/me/${rentalId}/vehicles`, input, { headers: authHeaders() })).data;
 
-export const updateFleetVehicle = async (id: number, input: VehicleUpdate) =>
-  (await api.patch<RentalVehicle[]>(`/rentals/me/vehicles/${id}`, input, { headers: authHeaders() })).data;
+export const updateFleetVehicle = async (rentalId: number, id: number, input: VehicleUpdate) =>
+  (await api.patch<RentalVehicle[]>(`/rentals/me/${rentalId}/vehicles/${id}`, input, { headers: authHeaders() })).data;
 
-export const removeFleetVehicle = async (id: number) =>
-  (await api.delete<RentalVehicle[]>(`/rentals/me/vehicles/${id}`, { headers: authHeaders() })).data;
+export const removeFleetVehicle = async (rentalId: number, id: number) =>
+  (await api.delete<RentalVehicle[]>(`/rentals/me/${rentalId}/vehicles/${id}`, { headers: authHeaders() })).data;
 
 export const fetchPublicFleet = async (rentalId: number) =>
   (await api.get<RentalVehicle[]>(`/public/rentals/${rentalId}/vehicles`)).data;
@@ -250,11 +246,15 @@ export const cancelMyRentalBooking = async (id: number) =>
 export const reviewRentalBooking = async (id: number, input: { rating: number; comment: string }) =>
   (await api.post<TouristRentalBooking[]>(`/rental-bookings/${id}/review`, input, { headers: touristHeaders() })).data;
 
-export const fetchRentalActivity = async () =>
-  (await api.get<RentalActivity>('/rentals/me/activity', { headers: authHeaders() })).data;
+export const fetchRentalActivity = async (rentalId: number) =>
+  (await api.get<RentalActivity>(`/rentals/me/${rentalId}/activity`, { headers: authHeaders() })).data;
 
-export const setRentalBookingStatus = async (id: number, status: 'CONFIRMED' | 'DECLINED' | 'COMPLETED' | 'CANCELLED') =>
-  (await api.patch<RentalActivity>(`/rentals/me/bookings/${id}/status`, { status }, { headers: authHeaders() })).data;
+export const setRentalBookingStatus = async (
+  rentalId: number,
+  id: number,
+  status: 'CONFIRMED' | 'DECLINED' | 'COMPLETED' | 'CANCELLED',
+) =>
+  (await api.patch<RentalActivity>(`/rentals/me/${rentalId}/bookings/${id}/status`, { status }, { headers: authHeaders() })).data;
 
-export const replyToRentalReview = async (id: number, reply: string) =>
-  (await api.patch<RentalActivity>(`/rentals/me/reviews/${id}/reply`, { reply }, { headers: authHeaders() })).data;
+export const replyToRentalReview = async (rentalId: number, id: number, reply: string) =>
+  (await api.patch<RentalActivity>(`/rentals/me/${rentalId}/reviews/${id}/reply`, { reply }, { headers: authHeaders() })).data;

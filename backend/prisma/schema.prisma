@@ -47,23 +47,23 @@ model Tourist {
 }
 
 model Provider {
-  providerId     Int            @id @default(autoincrement())
-  email          String         @unique
+  providerId     Int             @id @default(autoincrement())
+  email          String          @unique
   name           String
   password       String
   mobileNumber   String
   profilePicture String?
   coverPicture   String?
   bio            String?
-  dateOfBirth    DateTime?      @db.Date
+  dateOfBirth    DateTime?       @db.Date
   nativeLanguage String?
   gender         String?
   country        String?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
   locations      Location[]
-  tourGuide      TourGuide?
-  rentalService  RentalService?
+  tourGuides     TourGuide[]
+  rentalServices RentalService[]
 
   // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
   accountStatus       AccountStatus @default(ACTIVE)
@@ -190,7 +190,8 @@ enum TourGuideStatus {
 // One tour guide application and public profile per provider account.
 model TourGuide {
   tourGuideId     Int             @id @default(autoincrement())
-  providerId      Int             @unique
+  // A provider can register several tour guide profiles, each reviewed and listed on its own.
+  providerId      Int
   reference       String          @unique
   status          TourGuideStatus @default(PENDING)
   rejectionReason String?
@@ -275,6 +276,7 @@ model TourGuide {
   blockedDates GuideBlockedDate[]
   reviews      GuideReview[]
 
+  @@index([providerId])
   @@index([status])
 }
 
@@ -345,8 +347,8 @@ model TourGuideDocument {
   originalName String
   mimeType     String
   size         Int
-  // Relative to the uploads folder; only the profile photo is stored in the publicly served part.
-  storagePath  String
+  // Cloudinary URL of the file; only the profile photo is publicly viewable. Older rows hold a local uploads path.
+  url          String
   uploadedAt   DateTime @default(now())
 
   tourGuide TourGuide @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
@@ -364,7 +366,8 @@ enum RentalServiceStatus {
 // One rental/transport partner application and public profile per provider account.
 model RentalService {
   rentalId        Int                 @id @default(autoincrement())
-  providerId      Int                 @unique
+  // A provider can register several rental services, each reviewed and listed on its own.
+  providerId      Int
   reference       String              @unique
   status          RentalServiceStatus @default(PENDING)
   rejectionReason String?
@@ -410,6 +413,7 @@ model RentalService {
   bookings  RentalBooking[]
   reviews   RentalReview[]
 
+  @@index([providerId])
   @@index([status])
 }
 
@@ -503,8 +507,8 @@ model RentalServiceDocument {
   originalName String
   mimeType     String
   size         Int
-  // Relative to the uploads folder; only the logo is stored in the publicly served part.
-  storagePath  String
+  // Cloudinary URL of the file; only the logo is publicly viewable. Older rows hold a local uploads path.
+  url          String
   uploadedAt   DateTime @default(now())
 
   rentalService RentalService @relation(fields: [rentalId], references: [rentalId], onDelete: Cascade)

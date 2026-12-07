@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
-import { StorageModule } from '../storage/storage.module';
+import { MediaModule } from '../media/media.module';
 import { PublicRentalFleetController, RentalFleetController } from './rental-fleet.controller';
 import { RentalFleetService } from './rental-fleet.service';
 import {
@@ -13,7 +13,7 @@ import { PublicRentalsController, RentalsController } from './rentals.controller
 import { RentalsService } from './rentals.service';
 
 @Module({
-  imports: [AuthModule, StorageModule],
+  imports: [AuthModule, MediaModule],
   controllers: [
     RentalsController,
     PublicRentalsController,

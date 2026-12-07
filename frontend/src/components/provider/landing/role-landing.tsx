@@ -43,7 +43,7 @@ export default function RoleLanding({ content }: { content: RoleLandingContent }
                 Go To Your Account
               </ProviderAuthLink>
               <ProviderAuthLink
-                href={`/provider/profile/services?backTo=${backTo}`}
+                href="/provider/profile/listings"
                 className="inline-flex items-center justify-center gap-2 rounded-full border border-white/35 bg-white/10 px-6 py-3 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/15"
               >
                 Add Your Services

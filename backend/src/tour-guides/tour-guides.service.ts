@@ -4,7 +4,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { PRIVATE_FOLDER, PUBLIC_FOLDER, StorageService } from '../storage/storage.service';
+import { ProviderDocumentsService } from '../media/provider-documents.service';
 import { GuideBookingsService } from './guide-bookings.service';
 import { TourGuideInputDto, UpdateTourGuideDto } from './dto/tour-guide.dto';
 
@@ -12,6 +12,7 @@ export const DOCUMENT_TYPES = ['photo', 'id', 'license'] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 export type TourGuideFiles = Partial<Record<DocumentType, Express.Multer.File[]>>;
 
+const FOLDER = 'tour-guide-documents';
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 type GuideWithDocuments = TourGuide & { documents: TourGuideDocument[] };
 
@@ -23,11 +24,12 @@ const maskAccount = (accountNumber: string) => `${'*'.repeat(Math.max(accountNum
 export class TourGuidesService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly storage: StorageService,
+    private readonly documents: ProviderDocumentsService,
     private readonly bookings: GuideBookingsService,
   ) {}
 
-  async submit(providerId: number, raw: string, files: TourGuideFiles) {
+  // Registers a new tour guide profile, or resubmits one of the provider's own when tourGuideId is given.
+  async submit(providerId: number, raw: string, files: TourGuideFiles, tourGuideId?: number) {
     const input = await this.parseInput(raw);
     if (!input.agreementsAccepted) throw new BadRequestException('Accept all of the agreements to continue');
     this.assertFiles(files);
@@ -81,7 +83,10 @@ export class TourGuidesService {
     };
 
     const initialStatus = process.env.TOUR_GUIDE_AUTO_APPROVE === 'true' ? TourGuideStatus.ACTIVE : TourGuideStatus.PENDING;
-    const existing = await this.prisma.tourGuide.findUnique({ where: { providerId }, select: { tourGuideId: true, status: true } });
+    const existing = tourGuideId
+      ? await this.prisma.tourGuide.findFirst({ where: { tourGuideId, providerId }, select: { tourGuideId: true, status: true } })
+      : null;
+    if (tourGuideId && !existing) throw new NotFoundException('Tour guide not found');
     if (existing?.status === TourGuideStatus.SUSPENDED) throw new ForbiddenException('This tour guide profile is suspended');
 
     let guide: TourGuide;
@@ -89,7 +94,7 @@ export class TourGuidesService {
       // Editing an already live or pending profile keeps its status; a rejected one goes back for review.
       const status = existing.status === TourGuideStatus.REJECTED ? initialStatus : existing.status;
       guide = await this.prisma.tourGuide.update({
-        where: { providerId },
+        where: { tourGuideId: existing.tourGuideId },
         data: { ...fields, status, rejectionReason: null },
       });
     } else {
@@ -110,18 +115,24 @@ export class TourGuidesService {
     }
 
     await this.saveDocuments(guide.tourGuideId, files);
-    return this.ownerView(await this.load(providerId));
+    return this.ownerView(await this.load(providerId, guide.tourGuideId));
   }
 
-  async getMine(providerId: number) {
-    const guide = await this.prisma.tourGuide.findUnique({ where: { providerId }, include: { documents: true } });
-    if (!guide) throw new NotFoundException('You have not applied to become a tour guide yet');
-    return this.ownerView(guide);
+  async listMine(providerId: number) {
+    const guides = await this.prisma.tourGuide.findMany({
+      where: { providerId },
+      include: { documents: true },
+      orderBy: { submittedAt: 'asc' },
+    });
+    return guides.map((guide) => this.ownerView(guide));
   }
 
-  async updateMine(providerId: number, dto: UpdateTourGuideDto) {
-    const guide = await this.prisma.tourGuide.findUnique({ where: { providerId }, select: { tourGuideId: true } });
-    if (!guide) throw new NotFoundException('You have not applied to become a tour guide yet');
+  async getMine(providerId: number, tourGuideId: number) {
+    return this.ownerView(await this.load(providerId, tourGuideId));
+  }
+
+  async updateMine(providerId: number, tourGuideId: number, dto: UpdateTourGuideDto) {
+    await this.load(providerId, tourGuideId);
 
     const data: Prisma.TourGuideUpdateInput = {};
     if (dto.fullName !== undefined) data.fullName = dto.fullName.trim();
@@ -140,23 +151,22 @@ export class TourGuidesService {
     if (dto.vehicleDetails !== undefined) data.vehicleDetails = clean(dto.vehicleDetails);
     if (dto.vehicleCapacity !== undefined) data.vehicleCapacity = dto.vehicleCapacity;
 
-    await this.prisma.tourGuide.update({ where: { providerId }, data });
-    return this.ownerView(await this.load(providerId));
+    await this.prisma.tourGuide.update({ where: { tourGuideId }, data });
+    return this.ownerView(await this.load(providerId, tourGuideId));
   }
 
-  async uploadDocument(providerId: number, type: DocumentType, file: Express.Multer.File | undefined) {
+  async uploadDocument(providerId: number, tourGuideId: number, type: DocumentType, file: Express.Multer.File | undefined) {
     if (!file) throw new BadRequestException('Choose a file to upload');
-    const guide = await this.prisma.tourGuide.findUnique({ where: { providerId }, select: { tourGuideId: true } });
-    if (!guide) throw new NotFoundException('You have not applied to become a tour guide yet');
+    await this.load(providerId, tourGuideId);
 
     const files: TourGuideFiles = { [type]: [file] };
     this.assertFiles(files);
-    await this.saveDocuments(guide.tourGuideId, files);
-    return this.ownerView(await this.load(providerId));
+    await this.saveDocuments(tourGuideId, files);
+    return this.ownerView(await this.load(providerId, tourGuideId));
   }
 
-  async readOwnDocument(providerId: number, type: DocumentType) {
-    const document = await this.prisma.tourGuideDocument.findFirst({ where: { type, tourGuide: { providerId } } });
+  async readOwnDocument(providerId: number, tourGuideId: number, type: DocumentType) {
+    const document = await this.prisma.tourGuideDocument.findFirst({ where: { type, tourGuide: { tourGuideId, providerId } } });
     return this.readDocument(document);
   }
 
@@ -221,8 +231,9 @@ export class TourGuidesService {
     await this.prisma.tourGuide.update({ where: { tourGuideId: id }, data });
   }
 
-  private async load(providerId: number): Promise<GuideWithDocuments> {
-    const guide = await this.prisma.tourGuide.findUnique({ where: { providerId }, include: { documents: true } });
+  // One of the provider's own tour guide profiles; another provider's id is treated as not found.
+  private async load(providerId: number, tourGuideId: number): Promise<GuideWithDocuments> {
+    const guide = await this.prisma.tourGuide.findFirst({ where: { tourGuideId, providerId }, include: { documents: true } });
     if (!guide) throw new NotFoundException('Tour guide not found');
     return guide;
   }
@@ -230,7 +241,7 @@ export class TourGuidesService {
   private async readDocument(document: TourGuideDocument | null) {
     if (!document) throw new NotFoundException('Document not found');
     try {
-      return { buffer: await this.storage.read(document.storagePath), mimeType: document.mimeType, name: document.originalName };
+      return { buffer: await this.documents.read(document.url), mimeType: document.mimeType, name: document.originalName };
     } catch {
       throw new NotFoundException('Document file is missing');
     }
@@ -241,15 +252,15 @@ export class TourGuidesService {
       const file = files[type]?.[0];
       if (!file) continue;
 
-      const storagePath = await this.storage.save(file, type === 'photo' ? PUBLIC_FOLDER : PRIVATE_FOLDER);
+      const url = await this.documents.save(file, FOLDER, type === 'photo');
       const previous = await this.prisma.tourGuideDocument.findUnique({ where: { tourGuideId_type: { tourGuideId, type } } });
-      const details = { originalName: file.originalname.slice(0, 200), mimeType: file.mimetype, size: file.size, storagePath, uploadedAt: new Date() };
+      const details = { originalName: file.originalname.slice(0, 200), mimeType: file.mimetype, size: file.size, url, uploadedAt: new Date() };
       await this.prisma.tourGuideDocument.upsert({
         where: { tourGuideId_type: { tourGuideId, type } },
         create: { tourGuideId, type, ...details },
         update: details,
       });
-      if (previous) await this.storage.remove([previous.storagePath]);
+      if (previous) await this.documents.remove(previous.url);
     }
   }
 
@@ -293,7 +304,7 @@ export class TourGuidesService {
       mimeType: document.mimeType,
       size: document.size,
       uploadedAt: document.uploadedAt,
-      url: this.storage.publicUrl(document.storagePath),
+      url: this.documents.publicUrl(document.url),
     }));
   }
 
@@ -305,7 +316,7 @@ export class TourGuidesService {
       idNumber: `${'*'.repeat(Math.max(idNumber.length - 3, 0))}${idNumber.slice(-3)}`,
       accountNumber: maskAccount(accountNumber),
       location: guide.primaryRegion ?? guide.district,
-      photoUrl: this.storage.publicUrl(documents.find((document) => document.type === 'photo')?.storagePath),
+      photoUrl: this.documents.publicUrl(documents.find((document) => document.type === 'photo')?.url),
       documents: this.documentViews(documents),
     };
   }
@@ -319,7 +330,7 @@ export class TourGuidesService {
       bio: guide.bio,
       location: guide.primaryRegion ?? guide.district,
       district: guide.district,
-      photoUrl: this.storage.publicUrl(guide.documents.find((document) => document.type === 'photo')?.storagePath),
+      photoUrl: this.documents.publicUrl(guide.documents.find((document) => document.type === 'photo')?.url),
       expertise: guide.expertise,
       languages: guide.languages,
       skills: guide.skills,

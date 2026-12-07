@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, RentalBookingStatus, RentalServiceStatus } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -127,8 +127,8 @@ export class RentalBookingsService {
     }));
   }
 
-  async activity(providerId: number) {
-    const rental = await this.rentalOf(providerId);
+  async activity(providerId: number, rentalId: number) {
+    const rental = await this.rentalOf(providerId, rentalId);
     const [vehicles, bookings, reviews] = await Promise.all([
       this.prisma.rentalVehicle.findMany({ where: { rentalId: rental.rentalId }, orderBy: { createdAt: 'asc' } }),
       this.prisma.rentalBooking.findMany({
@@ -163,8 +163,8 @@ export class RentalBookingsService {
     };
   }
 
-  async setStatus(providerId: number, bookingId: number, status: (typeof RENTAL_BOOKING_STATUS_ACTIONS)[number]) {
-    const rental = await this.rentalOf(providerId);
+  async setStatus(providerId: number, rentalId: number, bookingId: number, status: (typeof RENTAL_BOOKING_STATUS_ACTIONS)[number]) {
+    const rental = await this.rentalOf(providerId, rentalId);
     const booking = await this.prisma.rentalBooking.findFirst({ where: { bookingId, rentalId: rental.rentalId } });
     if (!booking) throw new NotFoundException('Booking not found');
 
@@ -191,15 +191,15 @@ export class RentalBookingsService {
         ? [this.prisma.rentalVehicle.update({ where: { vehicleId: booking.vehicleId }, data: { status: 'AVAILABLE' as const } })]
         : []),
     ]);
-    return this.activity(providerId);
+    return this.activity(providerId, rentalId);
   }
 
-  async reply(providerId: number, reviewId: number, reply: string) {
-    const rental = await this.rentalOf(providerId);
+  async reply(providerId: number, rentalId: number, reviewId: number, reply: string) {
+    const rental = await this.rentalOf(providerId, rentalId);
     const review = await this.prisma.rentalReview.findFirst({ where: { reviewId, rentalId: rental.rentalId } });
     if (!review) throw new NotFoundException('Review not found');
     await this.prisma.rentalReview.update({ where: { reviewId }, data: { reply: reply.trim(), repliedAt: new Date() } });
-    return this.activity(providerId);
+    return this.activity(providerId, rentalId);
   }
 
   // Average rating and review count per rental partner, for public listings.
@@ -213,9 +213,10 @@ export class RentalBookingsService {
     return new Map(rows.map((row) => [row.rentalId, { rating: Math.round((row._avg.rating ?? 0) * 10) / 10, reviews: row._count._all }]));
   }
 
-  private async rentalOf(providerId: number) {
-    const rental = await this.prisma.rentalService.findUnique({ where: { providerId } });
-    if (!rental) throw new ForbiddenException('Complete your rental service application first');
+  // One of the provider's own rental services; another provider's id is treated as not found.
+  private async rentalOf(providerId: number, rentalId: number) {
+    const rental = await this.prisma.rentalService.findFirst({ where: { rentalId, providerId } });
+    if (!rental) throw new NotFoundException('Rental service not found');
     return rental;
   }
 

@@ -4,17 +4,18 @@ import axios from 'axios';
 import { useCallback, useEffect, useState } from 'react';
 
 import { AUTH_CHANGE_EVENT, getErrorMessage, getToken, logout } from '@/lib/api';
-import { findMyTourGuide, type MyTourGuide } from '@/lib/guides-api';
+import { fetchMyTourGuides, type MyTourGuide } from '@/lib/guides-api';
 
 type State =
   | { status: 'loading' }
   | { status: 'signed-out' }
   | { status: 'none' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; guide: MyTourGuide };
+  | { status: 'ready'; guide: MyTourGuide; guides: MyTourGuide[] };
 
-// Loads the signed-in provider's tour guide profile; "none" means they have not applied yet.
-export function useMyTourGuide() {
+// Loads the signed-in provider's tour guide profiles; "none" means they have not applied yet.
+// `guide` is the one asked for by id, or the first one when no id is given.
+export function useMyTourGuide(tourGuideId?: number) {
   const [state, setState] = useState<State>({ status: 'loading' });
 
   const load = useCallback(async () => {
@@ -23,8 +24,17 @@ export function useMyTourGuide() {
       return;
     }
     try {
-      const guide = await findMyTourGuide();
-      setState(guide ? { status: 'ready', guide } : { status: 'none' });
+      const guides = await fetchMyTourGuides();
+      if (guides.length === 0) {
+        setState({ status: 'none' });
+        return;
+      }
+      const guide = tourGuideId === undefined ? guides[0] : guides.find((item) => item.tourGuideId === tourGuideId);
+      setState(
+        guide
+          ? { status: 'ready', guide, guides }
+          : { status: 'error', message: 'This tour guide profile was not found in your account.' },
+      );
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         logout('provider');
@@ -33,7 +43,7 @@ export function useMyTourGuide() {
       }
       setState({ status: 'error', message: getErrorMessage(error) });
     }
-  }, []);
+  }, [tourGuideId]);
 
   useEffect(() => {
     // Defer so the state updates happen after the effect has run, not during it.
@@ -45,7 +55,19 @@ export function useMyTourGuide() {
     };
   }, [load]);
 
-  const setGuide = useCallback((guide: MyTourGuide) => setState({ status: 'ready', guide }), []);
+  // Swaps in a saved copy of one profile, keeping the rest of the list.
+  const setGuide = useCallback(
+    (guide: MyTourGuide) =>
+      setState((current) => ({
+        status: 'ready',
+        guide,
+        guides:
+          current.status === 'ready'
+            ? current.guides.map((item) => (item.tourGuideId === guide.tourGuideId ? guide : item))
+            : [guide],
+      })),
+    [],
+  );
 
   return { state, reload: load, setGuide };
 }

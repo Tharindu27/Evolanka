@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { getErrorMessage } from '@/lib/api';
 import {
@@ -237,7 +238,10 @@ const rentalStatusLabel = {
 } as const;
 
 // Shows the provider's real registered rental service above the dashboard.
+const REGISTER_RENTAL_HREF = '/provider/verification-main/rental-verification/upload-details';
+
 function RealRentalServiceBanner({ state }: { state: ReturnType<typeof useMyRentalService>['state'] }) {
+  const router = useRouter();
   if (state.status === 'loading' || state.status === 'signed-out') return null;
 
   if (state.status === 'none') {
@@ -245,7 +249,7 @@ function RealRentalServiceBanner({ state }: { state: ReturnType<typeof useMyRent
       <div className="rental-provider-real-banner">
         <p>
           You have not registered a rental service yet.{' '}
-          <Link href="/provider/verification-main/rental-verification/upload-details">Register your rental service</Link> to
+          <Link href={REGISTER_RENTAL_HREF}>Register your rental service</Link> to
           appear on EVOLANKA for travelers.
         </p>
       </div>
@@ -260,9 +264,9 @@ function RealRentalServiceBanner({ state }: { state: ReturnType<typeof useMyRent
     );
   }
 
-  const { rental } = state;
+  const { rental, rentals } = state;
   return (
-    <div className="rental-provider-real-banner">
+    <div className="rental-provider-real-banner" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
       <div>
         <strong>{rental.companyName}</strong>
         <span className={`rental-provider-real-banner-status status-${rental.status.toLowerCase()}`}>
@@ -273,12 +277,35 @@ function RealRentalServiceBanner({ state }: { state: ReturnType<typeof useMyRent
           {rental.status === 'REJECTED' && rental.rejectionReason ? ` · ${rental.rejectionReason}` : ''}
         </p>
       </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+        {rentals.length > 1 ? (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
+            Rental service
+            <select
+              value={rental.rentalId}
+              onChange={(event) => router.push(`/dashboard/rental?rental=${event.target.value}`)}
+              style={{ border: '1px solid #dce3f1', borderRadius: 10, padding: '6px 10px', background: '#fff', color: '#001a43', fontWeight: 600 }}
+            >
+              {rentals.map((item) => (
+                <option key={item.rentalId} value={item.rentalId}>
+                  {item.companyName} · {item.city}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <Link href={REGISTER_RENTAL_HREF} style={{ fontSize: 13, fontWeight: 700, color: '#a28116', textDecoration: 'underline' }}>
+          + Add another rental service
+        </Link>
+      </div>
     </div>
   );
 }
 
-export default function RentalProviderDashboard() {
-  const { state: myRentalState } = useMyRentalService();
+// rentalId picks which of the provider's rental services to manage; without it, the first one opens.
+export default function RentalProviderDashboard({ rentalId }: { rentalId?: number }) {
+  const { state: myRentalState } = useMyRentalService(rentalId);
+  const selectedRentalId = myRentalState.status === 'ready' ? myRentalState.rental.rentalId : null;
   const [section, setSection] = useState<DashboardSection>('overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -297,20 +324,21 @@ export default function RentalProviderDashboard() {
   const [replyOpen, setReplyOpen] = useState<number | null>(null);
 
   const loadActivity = useCallback(async () => {
+    if (selectedRentalId === null) return;
     try {
-      setActivity(await fetchRentalActivity());
+      setActivity(await fetchRentalActivity(selectedRentalId));
       setActivityError('');
     } catch (error) {
       setActivityError(getErrorMessage(error));
     }
-  }, []);
+  }, [selectedRentalId]);
 
   useEffect(() => {
-    if (myRentalState.status !== 'ready') return;
+    if (selectedRentalId === null) return;
     // Defer so the state updates happen after the effect has run, not during it.
     const timer = setTimeout(loadActivity, 0);
     return () => clearTimeout(timer);
-  }, [myRentalState.status, loadActivity]);
+  }, [selectedRentalId, loadActivity]);
 
   useEffect(() => {
     if (!notice) return;
@@ -384,7 +412,7 @@ export default function RentalProviderDashboard() {
       CONFIRMED: `Booking ${booking.reference} accepted. ${booking.vehicle.name} is now marked on rent.`,
       DECLINED: `Booking ${booking.reference} declined.`,
     };
-    void applyChange(setRentalBookingStatus(booking.id, status), messages[status]);
+    void applyChange(setRentalBookingStatus(selectedRentalId ?? 0, booking.id, status), messages[status]);
   }
 
   function markRentalStatus(booking: RentalBooking, status: 'COMPLETED' | 'CANCELLED') {
@@ -392,7 +420,7 @@ export default function RentalProviderDashboard() {
       COMPLETED: `Booking ${booking.reference} marked as completed. ${booking.vehicle.name} is available again.`,
       CANCELLED: `Booking ${booking.reference} cancelled. ${booking.vehicle.name} is available again.`,
     };
-    void applyChange(setRentalBookingStatus(booking.id, status), messages[status]);
+    void applyChange(setRentalBookingStatus(selectedRentalId ?? 0, booking.id, status), messages[status]);
   }
 
   async function toggleMaintenanceStatus(vehicle: RentalVehicle) {
@@ -404,7 +432,7 @@ export default function RentalProviderDashboard() {
     const nextStatus: VehicleStatus = vehicle.status === 'MAINTENANCE' ? 'AVAILABLE' : 'MAINTENANCE';
     setWorking(true);
     try {
-      const vehicles = await updateFleetVehicle(vehicle.vehicleId, { status: nextStatus });
+      const vehicles = await updateFleetVehicle(selectedRentalId ?? 0, vehicle.vehicleId, { status: nextStatus });
       applyFleetUpdate(vehicles);
       setVehicleDetails((current) =>
         current && current.vehicleId === vehicle.vehicleId ? vehicles.find((item) => item.vehicleId === vehicle.vehicleId) ?? null : current,
@@ -439,7 +467,7 @@ export default function RentalProviderDashboard() {
 
     setWorking(true);
     try {
-      applyFleetUpdate(await addFleetVehicle(input));
+      applyFleetUpdate(await addFleetVehicle(selectedRentalId ?? 0, input));
       setVehicleDraft(initialVehicleDraft);
       setAddVehicleOpen(false);
       setNotice(`${input.name} added to your fleet.`);
@@ -453,7 +481,7 @@ export default function RentalProviderDashboard() {
   async function removeVehicle(vehicle: RentalVehicle) {
     setWorking(true);
     try {
-      applyFleetUpdate(await removeFleetVehicle(vehicle.vehicleId));
+      applyFleetUpdate(await removeFleetVehicle(selectedRentalId ?? 0, vehicle.vehicleId));
       setVehicleDetails(null);
       setNotice(`${vehicle.name} removed from your fleet.`);
     } catch (error) {
@@ -466,7 +494,7 @@ export default function RentalProviderDashboard() {
   async function sendReply(reviewId: number) {
     const reply = (replyDrafts[reviewId] ?? '').trim();
     if (!reply) return;
-    if (await applyChange(replyToRentalReview(reviewId, reply), 'Your reply is now public.')) setReplyOpen(null);
+    if (await applyChange(replyToRentalReview(selectedRentalId ?? 0, reviewId, reply), 'Your reply is now public.')) setReplyOpen(null);
   }
 
   function renderVehicleThumb(vehicle: Pick<RentalVehicle, 'imageUrl'>) {

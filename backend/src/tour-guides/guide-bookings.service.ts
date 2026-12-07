@@ -1,8 +1,8 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { GuideBookingStatus, Prisma, TourGuideStatus } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { StorageService } from '../storage/storage.service';
+import { ProviderDocumentsService } from '../media/provider-documents.service';
 import { BlockedDatesDto, CreateGuideBookingDto, CreateGuideReviewDto, GUIDE_STATUS_ACTIONS } from './dto/guide-booking.dto';
 
 const ACTIVE_STATUSES: GuideBookingStatus[] = [GuideBookingStatus.PENDING, GuideBookingStatus.CONFIRMED];
@@ -39,7 +39,7 @@ type BookingWithPeople = Prisma.GuideBookingGetPayload<{
 export class GuideBookingsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly storage: StorageService,
+    private readonly documents: ProviderDocumentsService,
   ) {}
 
   async create(touristId: number, dto: CreateGuideBookingDto) {
@@ -160,8 +160,8 @@ export class GuideBookingsService {
     }));
   }
 
-  async activity(providerId: number) {
-    const guide = await this.guideOf(providerId);
+  async activity(providerId: number, tourGuideId: number) {
+    const guide = await this.guideOf(providerId, tourGuideId);
     const [bookings, blocked, reviews] = await Promise.all([
       this.prisma.guideBooking.findMany({
         where: { tourGuideId: guide.tourGuideId },
@@ -196,8 +196,8 @@ export class GuideBookingsService {
     };
   }
 
-  async setStatus(providerId: number, bookingId: number, status: (typeof GUIDE_STATUS_ACTIONS)[number]) {
-    const guide = await this.guideOf(providerId);
+  async setStatus(providerId: number, tourGuideId: number, bookingId: number, status: (typeof GUIDE_STATUS_ACTIONS)[number]) {
+    const guide = await this.guideOf(providerId, tourGuideId);
     const booking = await this.prisma.guideBooking.findFirst({ where: { bookingId, tourGuideId: guide.tourGuideId } });
     if (!booking) throw new NotFoundException('Booking not found');
 
@@ -215,11 +215,11 @@ export class GuideBookingsService {
       throw new BadRequestException('A tour can only be completed once it has started');
     }
     await this.prisma.guideBooking.update({ where: { bookingId }, data: { status } });
-    return this.activity(providerId);
+    return this.activity(providerId, tourGuideId);
   }
 
-  async updateBlocked(providerId: number, dto: BlockedDatesDto) {
-    const guide = await this.guideOf(providerId);
+  async updateBlocked(providerId: number, tourGuideId: number, dto: BlockedDatesDto) {
+    const guide = await this.guideOf(providerId, tourGuideId);
     const block = [...new Set(dto.block ?? [])];
     const unblock = [...new Set(dto.unblock ?? [])];
     if (block.length + unblock.length > 400) throw new BadRequestException('Too many dates at once');
@@ -245,15 +245,15 @@ export class GuideBookingsService {
         skipDuplicates: true,
       }),
     ]);
-    return this.activity(providerId);
+    return this.activity(providerId, tourGuideId);
   }
 
-  async reply(providerId: number, reviewId: number, reply: string) {
-    const guide = await this.guideOf(providerId);
+  async reply(providerId: number, tourGuideId: number, reviewId: number, reply: string) {
+    const guide = await this.guideOf(providerId, tourGuideId);
     const review = await this.prisma.guideReview.findFirst({ where: { reviewId, tourGuideId: guide.tourGuideId } });
     if (!review) throw new NotFoundException('Review not found');
     await this.prisma.guideReview.update({ where: { reviewId }, data: { reply: reply.trim(), repliedAt: new Date() } });
-    return this.activity(providerId);
+    return this.activity(providerId, tourGuideId);
   }
 
   // Average rating and review count per guide, for public profiles.
@@ -267,9 +267,10 @@ export class GuideBookingsService {
     return new Map(rows.map((row) => [row.tourGuideId, { rating: Math.round((row._avg.rating ?? 0) * 10) / 10, reviews: row._count._all }]));
   }
 
-  private async guideOf(providerId: number) {
-    const guide = await this.prisma.tourGuide.findUnique({ where: { providerId } });
-    if (!guide) throw new ForbiddenException('Complete your tour guide application first');
+  // One of the provider's own tour guide profiles; another provider's id is treated as not found.
+  private async guideOf(providerId: number, tourGuideId: number) {
+    const guide = await this.prisma.tourGuide.findFirst({ where: { tourGuideId, providerId } });
+    if (!guide) throw new NotFoundException('Tour guide not found');
     return guide;
   }
 
@@ -317,7 +318,7 @@ export class GuideBookingsService {
         id: booking.tourGuideId,
         name: booking.tourGuide.fullName,
         location: booking.tourGuide.primaryRegion ?? booking.tourGuide.district,
-        photoUrl: this.storage.publicUrl(booking.tourGuide.documents.find((document) => document.type === 'photo')?.storagePath),
+        photoUrl: this.documents.publicUrl(booking.tourGuide.documents.find((document) => document.type === 'photo')?.url),
       },
       review: booking.review ? { rating: booking.review.rating, comment: booking.review.comment } : null,
     };

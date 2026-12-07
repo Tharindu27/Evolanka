@@ -8,6 +8,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UploadedFile,
@@ -45,33 +46,50 @@ export class TourGuidesController {
 
   @Post('application')
   @UseInterceptors(tourGuideFiles())
-  apply(@Req() req: AuthRequest, @Body() dto: SubmitTourGuideDto, @UploadedFiles() files: TourGuideFiles) {
-    return this.guides.submit(providerId(req), dto.data, files ?? {});
+  apply(
+    @Req() req: AuthRequest,
+    @Body() dto: SubmitTourGuideDto,
+    @UploadedFiles() files: TourGuideFiles,
+    @Query('tourGuideId', new ParseIntPipe({ optional: true })) tourGuideId?: number,
+  ) {
+    return this.guides.submit(providerId(req), dto.data, files ?? {}, tourGuideId);
   }
 
+  // Every tour guide profile the provider has registered, oldest first.
   @Get('me')
   mine(@Req() req: AuthRequest) {
-    return this.guides.getMine(providerId(req));
+    return this.guides.listMine(providerId(req));
   }
 
-  @Patch('me')
-  update(@Req() req: AuthRequest, @Body() dto: UpdateTourGuideDto) {
-    return this.guides.updateMine(providerId(req), dto);
+  @Get('me/:tourGuideId')
+  one(@Req() req: AuthRequest, @Param('tourGuideId', ParseIntPipe) tourGuideId: number) {
+    return this.guides.getMine(providerId(req), tourGuideId);
   }
 
-  @Post('me/documents/:type')
+  @Patch('me/:tourGuideId')
+  update(@Req() req: AuthRequest, @Param('tourGuideId', ParseIntPipe) tourGuideId: number, @Body() dto: UpdateTourGuideDto) {
+    return this.guides.updateMine(providerId(req), tourGuideId, dto);
+  }
+
+  @Post('me/:tourGuideId/documents/:type')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
   upload(
     @Req() req: AuthRequest,
+    @Param('tourGuideId', ParseIntPipe) tourGuideId: number,
     @Param('type', documentPipe) type: DocumentType,
     @UploadedFile() file: Express.Multer.File | undefined,
   ) {
-    return this.guides.uploadDocument(providerId(req), type, file);
+    return this.guides.uploadDocument(providerId(req), tourGuideId, type, file);
   }
 
-  @Get('me/documents/:type')
-  async download(@Req() req: AuthRequest, @Param('type', documentPipe) type: DocumentType, @Res() res: Response) {
-    send(res, await this.guides.readOwnDocument(providerId(req), type));
+  @Get('me/:tourGuideId/documents/:type')
+  async download(
+    @Req() req: AuthRequest,
+    @Param('tourGuideId', ParseIntPipe) tourGuideId: number,
+    @Param('type', documentPipe) type: DocumentType,
+    @Res() res: Response,
+  ) {
+    send(res, await this.guides.readOwnDocument(providerId(req), tourGuideId, type));
   }
 }
 

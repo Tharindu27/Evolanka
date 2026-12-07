@@ -144,40 +144,35 @@ export type PublicTourGuide = {
 
 const authHeaders = () => ({ Authorization: `Bearer ${getToken('provider')}` });
 
-export const fetchMyTourGuide = async () => (await api.get<MyTourGuide>('/tour-guides/me', { headers: authHeaders() })).data;
+// Every tour guide profile the signed-in provider has registered, oldest first; empty when they have none yet.
+export const fetchMyTourGuides = async () =>
+  (await api.get<MyTourGuide[]>('/tour-guides/me', { headers: authHeaders() })).data;
 
-// Resolves to null when the signed-in provider has not applied to become a guide yet.
-export const findMyTourGuide = async () => {
-  try {
-    return await fetchMyTourGuide();
-  } catch (error) {
-    if ((error as { response?: { status?: number } }).response?.status === 404) return null;
-    throw error;
-  }
-};
-
+// Registers another tour guide profile; with tourGuideId, resubmits that one instead.
 export const submitTourGuideApplication = async (
   application: GuideApplication,
   files: Partial<Record<GuideDocumentType, File>>,
+  tourGuideId?: number,
 ) => {
   const body = new FormData();
   body.append('data', JSON.stringify(application));
   for (const [type, file] of Object.entries(files)) if (file) body.append(type, file);
   return (
     await api.post<MyTourGuide>('/tour-guides/application', body, {
+      params: tourGuideId ? { tourGuideId } : undefined,
       headers: { ...authHeaders(), 'Content-Type': 'multipart/form-data' },
     })
   ).data;
 };
 
-export const updateMyTourGuide = async (input: MyTourGuideUpdate) =>
-  (await api.patch<MyTourGuide>('/tour-guides/me', input, { headers: authHeaders() })).data;
+export const updateMyTourGuide = async (tourGuideId: number, input: MyTourGuideUpdate) =>
+  (await api.patch<MyTourGuide>(`/tour-guides/me/${tourGuideId}`, input, { headers: authHeaders() })).data;
 
-export const uploadTourGuideDocument = async (type: GuideDocumentType, file: File) => {
+export const uploadTourGuideDocument = async (tourGuideId: number, type: GuideDocumentType, file: File) => {
   const body = new FormData();
   body.append('file', file);
   return (
-    await api.post<MyTourGuide>(`/tour-guides/me/documents/${type}`, body, {
+    await api.post<MyTourGuide>(`/tour-guides/me/${tourGuideId}/documents/${type}`, body, {
       headers: { ...authHeaders(), 'Content-Type': 'multipart/form-data' },
     })
   ).data;
@@ -279,17 +274,21 @@ export const cancelMyGuideBooking = async (id: number) =>
 export const reviewGuideBooking = async (id: number, input: { rating: number; comment: string }) =>
   (await api.post<TouristGuideBooking[]>(`/guide-bookings/${id}/review`, input, { headers: touristHeaders() })).data;
 
-export const fetchGuideActivity = async () =>
-  (await api.get<GuideActivity>('/tour-guides/me/activity', { headers: authHeaders() })).data;
+export const fetchGuideActivity = async (tourGuideId: number) =>
+  (await api.get<GuideActivity>(`/tour-guides/me/${tourGuideId}/activity`, { headers: authHeaders() })).data;
 
-export const setGuideBookingStatus = async (id: number, status: 'CONFIRMED' | 'DECLINED' | 'COMPLETED' | 'CANCELLED') =>
-  (await api.patch<GuideActivity>(`/tour-guides/me/bookings/${id}/status`, { status }, { headers: authHeaders() })).data;
+export const setGuideBookingStatus = async (
+  tourGuideId: number,
+  id: number,
+  status: 'CONFIRMED' | 'DECLINED' | 'COMPLETED' | 'CANCELLED',
+) =>
+  (await api.patch<GuideActivity>(`/tour-guides/me/${tourGuideId}/bookings/${id}/status`, { status }, { headers: authHeaders() })).data;
 
-export const updateGuideBlockedDates = async (input: { block?: string[]; unblock?: string[] }) =>
-  (await api.put<GuideActivity>('/tour-guides/me/blocked-dates', input, { headers: authHeaders() })).data;
+export const updateGuideBlockedDates = async (tourGuideId: number, input: { block?: string[]; unblock?: string[] }) =>
+  (await api.put<GuideActivity>(`/tour-guides/me/${tourGuideId}/blocked-dates`, input, { headers: authHeaders() })).data;
 
-export const replyToGuideReview = async (id: number, reply: string) =>
-  (await api.patch<GuideActivity>(`/tour-guides/me/reviews/${id}/reply`, { reply }, { headers: authHeaders() })).data;
+export const replyToGuideReview = async (tourGuideId: number, id: number, reply: string) =>
+  (await api.patch<GuideActivity>(`/tour-guides/me/${tourGuideId}/reviews/${id}/reply`, { reply }, { headers: authHeaders() })).data;
 
 // A guide with no stated working days, or a seasonal one, takes bookings on any day.
 export const guideWorksOn = (availability: string[], date: Date) => {

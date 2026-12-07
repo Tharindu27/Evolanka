@@ -40,7 +40,7 @@ export default function PropertyCategoryPage() {
       subtitle="Choose the category that best describes your accommodation. You can configure individual room setups later."
       options={categories}
       ariaLabel="Property category"
-      backHref="/provider/profile/services"
+      backHref="/provider/profile/listings"
     />
   );
 }

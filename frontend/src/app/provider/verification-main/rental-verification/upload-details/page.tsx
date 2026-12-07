@@ -211,7 +211,7 @@ export default function RentalVerificationPage() {
           </div>
 
           <Link
-            href="/provider/profile/services"
+            href="/provider/profile/listings"
             className="inline-flex items-center gap-2 rounded-full border border-[#dce3f1] bg-white px-4 py-2 text-sm font-semibold text-[#001a43] transition-colors hover:border-[#001a43]"
           >
             Save &amp; Exit

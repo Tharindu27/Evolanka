@@ -21,10 +21,11 @@ const statusBadge = {
 } as const;
 
 const linkClass = 'font-bold text-[#a28116] underline';
+const REGISTER_HREF = '/provider/verification-main/rental-verification/upload-details';
 
 export default function RentalListingsPage() {
   const { state } = useMyRentalService();
-  const rental = state.status === 'ready' ? state.rental : null;
+  const rentals = state.status === 'ready' ? state.rentals : [];
 
   let emptyMessage: ReactNode = 'Loading your listing…';
   if (state.status === 'signed-out') {
@@ -41,7 +42,7 @@ export default function RentalListingsPage() {
     emptyMessage = (
       <>
         You have no active rental service listing yet.{' '}
-        <Link href="/provider/verification-main/rental-verification/upload-details" className={linkClass}>
+        <Link href={REGISTER_HREF} className={linkClass}>
           Register your rental service
         </Link>
       </>
@@ -52,14 +53,17 @@ export default function RentalListingsPage() {
 
   return (
     <ListingsShell
-      title="Rental Service Listing"
-      description="Your rental/transport service profile on EVOLANKA. Open it to manage your fleet, bookings, and customer reviews."
-      isEmpty={!rental}
+      title="Rental Service Listings"
+      description="Your rental/transport services on EVOLANKA. Open one to manage its fleet, bookings, and customer reviews."
+      isEmpty={rentals.length === 0}
       emptyMessage={emptyMessage}
+      addHref={REGISTER_HREF}
+      addLabel="Add rental service"
     >
-      {rental && (
+      {rentals.map((rental) => (
         <ListingItemCard
-          href="/dashboard/rental"
+          key={rental.rentalId}
+          href={`/dashboard/rental?rental=${rental.rentalId}`}
           image={rental.logoUrl}
           title={rental.companyName}
           badge={statusBadge[rental.status]}
@@ -68,7 +72,7 @@ export default function RentalListingsPage() {
           reviews={0}
           footer={statusFooter[rental.status]}
         />
-      )}
+      ))}
     </ListingsShell>
   );
 }

@@ -4,7 +4,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { PRIVATE_FOLDER, PUBLIC_FOLDER, StorageService } from '../storage/storage.service';
+import { ProviderDocumentsService } from '../media/provider-documents.service';
 import { RentalInputDto } from './dto/rental.dto';
 import { RentalBookingsService } from './rental-bookings.service';
 
@@ -12,6 +12,7 @@ export const DOCUMENT_TYPES = ['logo', 'registration'] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 export type RentalFiles = Partial<Record<DocumentType, Express.Multer.File[]>>;
 
+const FOLDER = 'rental-documents';
 const LOGO_MAX_BYTES = 5 * 1024 * 1024;
 type RentalWithDocuments = RentalService & { documents: RentalServiceDocument[] };
 
@@ -22,11 +23,12 @@ const maskAccount = (accountNumber: string) => `${'*'.repeat(Math.max(accountNum
 export class RentalsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly storage: StorageService,
+    private readonly documents: ProviderDocumentsService,
     private readonly bookings: RentalBookingsService,
   ) {}
 
-  async submit(providerId: number, raw: string, files: RentalFiles) {
+  // Registers a new rental service, or resubmits one of the provider's own when rentalId is given.
+  async submit(providerId: number, raw: string, files: RentalFiles, rentalId?: number) {
     const input = await this.parseInput(raw);
     this.assertFiles(files);
 
@@ -57,7 +59,10 @@ export class RentalsService {
 
     const initialStatus =
       process.env.TOUR_GUIDE_AUTO_APPROVE === 'true' ? RentalServiceStatus.ACTIVE : RentalServiceStatus.PENDING;
-    const existing = await this.prisma.rentalService.findUnique({ where: { providerId }, select: { rentalId: true, status: true } });
+    const existing = rentalId
+      ? await this.prisma.rentalService.findFirst({ where: { rentalId, providerId }, select: { rentalId: true, status: true } })
+      : null;
+    if (rentalId && !existing) throw new NotFoundException('Rental service not found');
     if (existing?.status === RentalServiceStatus.SUSPENDED) throw new ForbiddenException('This rental listing is suspended');
 
     let rental: RentalService;
@@ -65,7 +70,7 @@ export class RentalsService {
       // Editing an already live or pending profile keeps its status; a rejected one goes back for review.
       const status = existing.status === RentalServiceStatus.REJECTED ? initialStatus : existing.status;
       rental = await this.prisma.rentalService.update({
-        where: { providerId },
+        where: { rentalId: existing.rentalId },
         data: { ...fields, status, rejectionReason: null },
       });
     } else {
@@ -79,13 +84,20 @@ export class RentalsService {
     }
 
     await this.saveDocuments(rental.rentalId, files);
-    return this.ownerView(await this.load(providerId));
+    return this.ownerView(await this.load(providerId, rental.rentalId));
   }
 
-  async getMine(providerId: number) {
-    const rental = await this.prisma.rentalService.findUnique({ where: { providerId }, include: { documents: true } });
-    if (!rental) throw new NotFoundException('You have not registered a rental service yet');
-    return this.ownerView(rental);
+  async listMine(providerId: number) {
+    const rentals = await this.prisma.rentalService.findMany({
+      where: { providerId },
+      include: { documents: true },
+      orderBy: { submittedAt: 'asc' },
+    });
+    return rentals.map((rental) => this.ownerView(rental));
+  }
+
+  async getMine(providerId: number, rentalId: number) {
+    return this.ownerView(await this.load(providerId, rentalId));
   }
 
   async listPublic() {
@@ -108,8 +120,8 @@ export class RentalsService {
     return this.publicView(rental, ratings.get(id));
   }
 
-  private async load(providerId: number): Promise<RentalWithDocuments> {
-    const rental = await this.prisma.rentalService.findUnique({ where: { providerId }, include: { documents: true } });
+  private async load(providerId: number, rentalId: number): Promise<RentalWithDocuments> {
+    const rental = await this.prisma.rentalService.findFirst({ where: { rentalId, providerId }, include: { documents: true } });
     if (!rental) throw new NotFoundException('Rental service not found');
     return rental;
   }
@@ -119,15 +131,15 @@ export class RentalsService {
       const file = files[type]?.[0];
       if (!file) continue;
 
-      const storagePath = await this.storage.save(file, type === 'logo' ? PUBLIC_FOLDER : PRIVATE_FOLDER);
+      const url = await this.documents.save(file, FOLDER, type === 'logo');
       const previous = await this.prisma.rentalServiceDocument.findUnique({ where: { rentalId_type: { rentalId, type } } });
-      const details = { originalName: file.originalname.slice(0, 200), mimeType: file.mimetype, size: file.size, storagePath, uploadedAt: new Date() };
+      const details = { originalName: file.originalname.slice(0, 200), mimeType: file.mimetype, size: file.size, url, uploadedAt: new Date() };
       await this.prisma.rentalServiceDocument.upsert({
         where: { rentalId_type: { rentalId, type } },
         create: { rentalId, type, ...details },
         update: details,
       });
-      if (previous) await this.storage.remove([previous.storagePath]);
+      if (previous) await this.documents.remove(previous.url);
     }
   }
 
@@ -164,7 +176,7 @@ export class RentalsService {
       mimeType: document.mimeType,
       size: document.size,
       uploadedAt: document.uploadedAt,
-      url: this.storage.publicUrl(document.storagePath),
+      url: this.documents.publicUrl(document.url),
     }));
   }
 
@@ -175,7 +187,7 @@ export class RentalsService {
       ...rest,
       nicOrBr: nicOrBr ? `${'*'.repeat(Math.max(nicOrBr.length - 3, 0))}${nicOrBr.slice(-3)}` : null,
       accountNumber: accountNumber ? maskAccount(accountNumber) : null,
-      logoUrl: this.storage.publicUrl(documents.find((document) => document.type === 'logo')?.storagePath),
+      logoUrl: this.documents.publicUrl(documents.find((document) => document.type === 'logo')?.url),
       documents: this.documentViews(documents),
     };
   }
@@ -190,7 +202,7 @@ export class RentalsService {
       province: rental.province,
       district: rental.district,
       city: rental.city,
-      logoUrl: this.storage.publicUrl(rental.documents.find((document) => document.type === 'logo')?.storagePath),
+      logoUrl: this.documents.publicUrl(rental.documents.find((document) => document.type === 'logo')?.url),
       sltdaRegistered: Boolean(rental.sltdaRegNumber),
       submittedAt: rental.submittedAt,
       rating: summary.rating,

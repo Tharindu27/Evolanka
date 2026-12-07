@@ -8,29 +8,34 @@ const providerId = (req: AuthRequest) => {
   return req.user.id;
 };
 
-@Controller('rentals/me/vehicles')
+@Controller('rentals/me/:rentalId/vehicles')
 @UseGuards(JwtAuthGuard)
 export class RentalFleetController {
   constructor(private readonly fleet: RentalFleetService) {}
 
   @Get()
-  list(@Req() req: AuthRequest) {
-    return this.fleet.listMine(providerId(req));
+  list(@Req() req: AuthRequest, @Param('rentalId', ParseIntPipe) rentalId: number) {
+    return this.fleet.listMine(providerId(req), rentalId);
   }
 
   @Post()
-  create(@Req() req: AuthRequest, @Body() dto: CreateRentalVehicleDto) {
-    return this.fleet.create(providerId(req), dto);
+  create(@Req() req: AuthRequest, @Param('rentalId', ParseIntPipe) rentalId: number, @Body() dto: CreateRentalVehicleDto) {
+    return this.fleet.create(providerId(req), rentalId, dto);
   }
 
   @Patch(':id')
-  update(@Req() req: AuthRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: UpdateRentalVehicleDto) {
-    return this.fleet.update(providerId(req), id, dto);
+  update(
+    @Req() req: AuthRequest,
+    @Param('rentalId', ParseIntPipe) rentalId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateRentalVehicleDto,
+  ) {
+    return this.fleet.update(providerId(req), rentalId, id, dto);
   }
 
   @Delete(':id')
-  remove(@Req() req: AuthRequest, @Param('id', ParseIntPipe) id: number) {
-    return this.fleet.remove(providerId(req), id);
+  remove(@Req() req: AuthRequest, @Param('rentalId', ParseIntPipe) rentalId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.fleet.remove(providerId(req), rentalId, id);
   }
 }
 

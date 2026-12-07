@@ -1,53 +1,65 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { ListingItemCard, ListingsShell } from '@/components/provider/listings/listings-shell';
+import { REGISTER_TAXI_HREF, TAXI_TYPES, useProviderTaxis } from '@/lib/provider-taxis';
 
-const filters = ['All', 'Hatchback', 'Sedan', 'Van'];
-
-const taxis = [
-  { id: 'taxi-1', name: 'Toyota Aqua', image: '/images/rentals/vehicles/lanka-wheels-toyota-aqua.jpg', type: 'Hatchback', plate: 'WP CAB-0001', rating: 4.9, reviews: 312, perKm: 90 },
-  { id: 'taxi-2', name: 'Suzuki Swift', image: '/images/rentals/vehicles/suzuki-swift.jpg', type: 'Hatchback', plate: 'WP CAB-0002', rating: 4.7, reviews: 278, perKm: 85 },
-  { id: 'taxi-3', name: 'Toyota Prius', image: '/images/rentals/vehicles/toyota-prius.jpg', type: 'Sedan', plate: 'WP CAB-0003', rating: 4.8, reviews: 295, perKm: 110 },
-  { id: 'taxi-4', name: 'Toyota Hiace', image: '/images/rentals/vehicles/toyota-hiace.jpg', type: 'Van', plate: 'WP CAB-0004', rating: 4.6, reviews: 201, perKm: 150 },
-];
+const filters = ['All', ...TAXI_TYPES];
 
 export default function TaxiListingsPage() {
+  const taxis = useProviderTaxis();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return taxis.filter(
+    return (taxis ?? []).filter(
       (taxi) =>
         (filter === 'All' || taxi.type === filter) &&
-        (!query || `${taxi.name} ${taxi.plate}`.toLowerCase().includes(query)),
+        (!query || `${taxi.name} ${taxi.plate} ${taxi.baseLocation}`.toLowerCase().includes(query)),
     );
-  }, [search, filter]);
+  }, [taxis, search, filter]);
+
+  let emptyMessage: React.ReactNode = 'No taxis match your search.';
+  if (taxis === null) emptyMessage = 'Loading your taxis…';
+  else if (taxis.length === 0) {
+    emptyMessage = (
+      <>
+        You have not added any taxis yet.{' '}
+        <Link href={REGISTER_TAXI_HREF} className="font-bold text-[#a28116] underline">
+          Add your first taxi
+        </Link>
+      </>
+    );
+  }
 
   return (
     <ListingsShell
       title="Taxi Service Listings"
-      description="Every taxi vehicle you have listed on EVOLANKA, filtered by vehicle type."
-      searchPlaceholder="Search by vehicle name or plate number"
+      description="Every taxi vehicle you have listed on EVOLANKA, filtered by vehicle type. Open one to edit its details."
+      searchPlaceholder="Search by vehicle name, plate number or location"
       search={search}
       onSearchChange={setSearch}
       filters={filters}
       activeFilter={filter}
       onFilterChange={setFilter}
       isEmpty={visible.length === 0}
+      emptyMessage={emptyMessage}
+      addHref={REGISTER_TAXI_HREF}
+      addLabel="Add taxi"
     >
       {visible.map((taxi) => (
         <ListingItemCard
           key={taxi.id}
-          href="/dashboard/taxi"
-          image={taxi.image}
+          href={`${REGISTER_TAXI_HREF}?taxi=${taxi.id}`}
+          image={null}
           title={taxi.name}
           badge={taxi.type}
-          meta={taxi.plate}
-          rating={taxi.rating}
-          reviews={taxi.reviews}
-          footer={`LKR ${taxi.perKm} / km`}
+          meta={`${taxi.plate} · ${taxi.baseLocation} · ${taxi.seats} seats`}
+          rating={0}
+          reviews={0}
+          footer={`LKR ${taxi.perKm.toLocaleString()} / km`}
         />
       ))}
     </ListingsShell>

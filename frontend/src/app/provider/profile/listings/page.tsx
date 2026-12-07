@@ -63,7 +63,7 @@ export default function ListingsPage() {
     {
       id: 'guides',
       title: 'Tour Guides',
-      description: 'View your tour guide profile on EVOLANKA, review your tours and ratings, and manage your guide bookings.',
+      description: 'View your tour guide profiles on EVOLANKA, review your tours and ratings, and manage your guide bookings.',
       icon: <GuideIcon />,
       href: '/provider/profile/listings/tour-guide-listings',
       accent: '#effaf5',
@@ -71,7 +71,7 @@ export default function ListingsPage() {
     {
       id: 'rentals',
       title: 'Rental Service',
-      description: 'View all the rental vehicles you have listed on EVOLANKA, check availability and daily rates, and manage rental requests.',
+      description: 'View all the rental services you have registered on EVOLANKA, manage each fleet, and handle rental requests.',
       icon: <RentalIcon />,
       href: '/provider/profile/listings/rental-listings',
       accent: '#fff7ed',
@@ -94,7 +94,7 @@ export default function ListingsPage() {
         <div className="flex-1 overflow-y-auto px-10 py-8 md:px-12 lg:px-16">
           <h1 className="text-4xl font-black tracking-[-0.06em] text-[#001a43]">My Listings</h1>
           <p className="mt-3 text-base text-[#48566d]">
-            Manage all your service listings and view analytics across different business categories.
+            Manage all your services on EVOLANKA: hotels, tour guide profiles, rental services and taxis. Open a category to view or add more.
           </p>
 
           <div className="mt-8 grid gap-6 md:grid-cols-4">
@@ -104,13 +104,11 @@ export default function ListingsPage() {
                 href={listing.href}
                 className="group flex h-full min-h-[240px] max-w-[1000px] flex-col justify-between rounded-[1.75rem] border border-[#dfe8f4] bg-white p-6 text-left shadow-[0_16px_42px_rgba(0,26,67,0.06)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_62px_rgba(0,26,67,0.12)]"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div
-                    className="flex h-14 w-14 items-center justify-center rounded-2xl shadow-[0_12px_24px_rgba(0,26,67,0.12)]"
-                    style={{ backgroundColor: listing.accent }}
-                  >
-                    {listing.icon}
-                  </div>
+                <div
+                  className="flex h-14 w-14 items-center justify-center rounded-2xl shadow-[0_12px_24px_rgba(0,26,67,0.12)]"
+                  style={{ backgroundColor: listing.accent }}
+                >
+                  {listing.icon}
                 </div>
 
                 <div className="mt-8">
@@ -119,7 +117,7 @@ export default function ListingsPage() {
                 </div>
 
                 <div className="mt-7 inline-flex items-center gap-2 text-sm font-bold text-[#001a43]">
-                  <span> + View Listings</span>
+                  <span>View listings →</span>
                 </div>
               </Link>
             ))}

@@ -36,24 +36,34 @@ export class TouristRentalBookingsController {
   }
 }
 
-@Controller('rentals/me')
+@Controller('rentals/me/:rentalId')
 @UseGuards(JwtAuthGuard)
 export class RentalActivityController {
   constructor(private readonly bookings: RentalBookingsService) {}
 
   @Get('activity')
-  activity(@Req() req: AuthRequest) {
-    return this.bookings.activity(roleId(req, 'provider'));
+  activity(@Req() req: AuthRequest, @Param('rentalId', ParseIntPipe) rentalId: number) {
+    return this.bookings.activity(roleId(req, 'provider'), rentalId);
   }
 
   @Patch('bookings/:id/status')
-  status(@Req() req: AuthRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: RentalBookingStatusDto) {
-    return this.bookings.setStatus(roleId(req, 'provider'), id, dto.status);
+  status(
+    @Req() req: AuthRequest,
+    @Param('rentalId', ParseIntPipe) rentalId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RentalBookingStatusDto,
+  ) {
+    return this.bookings.setStatus(roleId(req, 'provider'), rentalId, id, dto.status);
   }
 
   @Patch('reviews/:id/reply')
-  reply(@Req() req: AuthRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: ReplyRentalReviewDto) {
-    return this.bookings.reply(roleId(req, 'provider'), id, dto.reply);
+  reply(
+    @Req() req: AuthRequest,
+    @Param('rentalId', ParseIntPipe) rentalId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReplyRentalReviewDto,
+  ) {
+    return this.bookings.reply(roleId(req, 'provider'), rentalId, id, dto.reply);
   }
 }
 

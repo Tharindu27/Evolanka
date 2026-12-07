@@ -74,7 +74,7 @@ export default function GuideTypePage() {
       currentStep={0}
       stepLabel="Step 1"
       stepTitle="Guide Type"
-      onBackHref="/provider/profile/services"
+      onBackHref="/provider/profile/listings"
       onNextHref="/provider/verification-main/guide-verification/guide-profile"
       nextDisabled={!isGuideStepComplete('guide-type', draft)}
     >

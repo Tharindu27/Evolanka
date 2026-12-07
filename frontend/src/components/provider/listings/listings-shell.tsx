@@ -16,6 +16,9 @@ type ListingsShellProps = {
   onFilterChange?: (value: string) => void;
   isEmpty?: boolean;
   emptyMessage?: ReactNode;
+  // Where to register another listing of this kind, shown as a button beside the title.
+  addHref?: string;
+  addLabel?: string;
   children: ReactNode;
 };
 
@@ -30,6 +33,8 @@ export function ListingsShell({
   onFilterChange,
   isEmpty = false,
   emptyMessage = 'No listings match your search.',
+  addHref,
+  addLabel = 'Add new',
   children,
 }: ListingsShellProps) {
   return (
@@ -41,6 +46,16 @@ export function ListingsShell({
           <div className="flex items-start justify-between gap-4">
             <h1 className="text-4xl font-black tracking-[-0.06em] text-[#001a43]">{title}</h1>
 
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
+            {addHref ? (
+              <Link
+                href={addHref}
+                className="inline-flex items-center gap-2 rounded-full bg-[#001a43] px-5 py-2 text-sm font-bold text-white shadow-[0_8px_20px_rgba(0,26,67,0.15)] transition hover:-translate-y-0.5 hover:bg-[#0a2a5e]"
+              >
+                <span aria-hidden="true" className="text-base leading-none">+</span>
+                {addLabel}
+              </Link>
+            ) : null}
             <Link
               href="/provider/profile/listings"
               className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#dfe8f4] bg-white px-4 py-2 text-sm font-bold text-[#001a43] shadow-[0_8px_20px_rgba(0,26,67,0.05)] transition hover:-translate-y-0.5"
@@ -50,6 +65,7 @@ export function ListingsShell({
               </svg>
               Back
             </Link>
+            </div>
           </div>
           <p className="mt-3 max-w-3xl text-base text-[#48566d]">{description}</p>
 

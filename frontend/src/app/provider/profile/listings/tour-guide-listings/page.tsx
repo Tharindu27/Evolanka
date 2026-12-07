@@ -21,10 +21,11 @@ const statusBadge = {
 } as const;
 
 const linkClass = 'font-bold text-[#a28116] underline';
+const REGISTER_HREF = '/provider/verification-main/guide-verification/guide-type';
 
 export default function TourGuideListingsPage() {
   const { state } = useMyTourGuide();
-  const guide = state.status === 'ready' ? state.guide : null;
+  const guides = state.status === 'ready' ? state.guides : [];
 
   let emptyMessage: ReactNode = 'Loading your listing…';
   if (state.status === 'signed-out') {
@@ -41,7 +42,7 @@ export default function TourGuideListingsPage() {
     emptyMessage = (
       <>
         You have no active tour guide listing yet.{' '}
-        <Link href="/provider/verification-main/guide-verification/guide-type" className={linkClass}>
+        <Link href={REGISTER_HREF} className={linkClass}>
           Become a tour guide
         </Link>
       </>
@@ -52,14 +53,17 @@ export default function TourGuideListingsPage() {
 
   return (
     <ListingsShell
-      title="Tour Guide Listing"
-      description="Your tour guide profile on EVOLANKA. Open it to manage your tours, bookings, and traveler reviews."
-      isEmpty={!guide}
+      title="Tour Guide Listings"
+      description="Your tour guide profiles on EVOLANKA. Open one to manage its tours, bookings, and traveler reviews."
+      isEmpty={guides.length === 0}
       emptyMessage={emptyMessage}
+      addHref={REGISTER_HREF}
+      addLabel="Add tour guide profile"
     >
-      {guide && (
+      {guides.map((guide) => (
         <ListingItemCard
-          href="/dashboard/guide"
+          key={guide.tourGuideId}
+          href={`/dashboard/guide?guide=${guide.tourGuideId}`}
           image={guide.photoUrl}
           title={guide.fullName}
           badge={statusBadge[guide.status]}
@@ -68,7 +72,7 @@ export default function TourGuideListingsPage() {
           reviews={0}
           footer={statusFooter[guide.status]}
         />
-      )}
+      ))}
     </ListingsShell>
   );
 }
