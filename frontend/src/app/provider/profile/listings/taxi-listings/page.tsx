@@ -6,6 +6,7 @@ import { ListingItemCard, ListingsShell } from '@/components/provider/listings/l
 import { REGISTER_TAXI_HREF, TAXI_TYPES, useProviderTaxis } from '@/lib/provider-taxis';
 
 const filters = ['All', ...TAXI_TYPES];
+const statusLabel = { PENDING: 'Awaiting approval', ACTIVE: 'Active', REJECTED: 'Rejected' } as const;
 
 export default function TaxiListingsPage() {
   const taxis = useProviderTaxis();
@@ -56,10 +57,10 @@ export default function TaxiListingsPage() {
           image={null}
           title={taxi.name}
           badge={taxi.type}
-          meta={`${taxi.plate} · ${taxi.baseLocation} · ${taxi.seats} seats`}
+          meta={[taxi.plate, taxi.baseLocation, `${taxi.seats} seats`].filter(Boolean).join(' · ')}
           rating={0}
           reviews={0}
-          footer={`LKR ${taxi.perKm.toLocaleString()} / km`}
+          footer={statusLabel[taxi.status]}
         />
       ))}
     </ListingsShell>
