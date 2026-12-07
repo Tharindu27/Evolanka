@@ -21,8 +21,6 @@ export type PostItem = {
   tags?: string[];
   service?: PostService;
   visibility?: PostVisibility;
-  // Server-backed posts carry their media with stable ids so edits can keep or drop individual files.
-  media?: PostDraftMedia[];
   likes: number;
   comments: number;
   liked?: boolean;

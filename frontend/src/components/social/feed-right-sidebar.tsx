@@ -4,10 +4,8 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 
 import { rentalProviders } from '@/data/rentals';
-import { feedPosts } from '@/data/social-feed-data';
 import { fetchPublicTourGuides } from '@/lib/guides-api';
 import type { FeedPost } from '@/data/social-feed-data';
-import { tourGuides } from '@/data/tour-guides';
 import { fetchPlaces, type Place } from '@/lib/places';
 
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();

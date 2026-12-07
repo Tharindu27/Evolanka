@@ -1,7 +1,6 @@
 'use client';
 
-import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import AddPostModal from '@/components/customer/post/add-post-modal';
 import EditBioModal from '@/components/customer/post/edit-bio-modal';
@@ -39,7 +38,6 @@ function toDraft(post: PostItem): PostDraft {
 }
 
 export default function ProviderPostPage() {
-  const state = useProfile('provider');
   const [activeTab, setActiveTab] = useState<PostTab>('All Posts');
   const { posts, notices, loading, error, create, update, remove, toggleLike, toggleSave, setCommentCount } = useMyPosts('provider');
   const [composerOpen, setComposerOpen] = useState(false);
@@ -49,45 +47,6 @@ export default function ProviderPostPage() {
   const { profile } = account;
   const [bioOpen, setBioOpen] = useState(false);
 
-  const signedIn = state.status === 'ready';
-
-  const loadPosts = useCallback(async () => {
-    try {
-      setPosts(await fetchMyPosts('provider'));
-      setPostsStatus('ready');
-    } catch (err) {
-      setError(getErrorMessage(err));
-      setPostsStatus('error');
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!signedIn) return;
-    const timer = setTimeout(loadPosts, 0);
-    return () => clearTimeout(timer);
-  }, [signedIn, loadPosts]);
-
-  const profile = state.status === 'ready' ? state.profile : null;
-
-  const personal: PostPersonalDetails = {
-    dob: '',
-    email: profile?.email ?? '',
-    contact: profile?.mobileNumber ?? '',
-    gender: profile?.gender ?? '',
-    country: 'Sri Lanka',
-    nativeLanguage: '',
-    ...personalOverrides,
-  };
-
-  const stats = useMemo(
-    () => [
-      { label: 'Photos', value: String(posts.filter((post) => post.kind === 'Photos').length) },
-      { label: 'Videos', value: String(posts.filter((post) => post.kind === 'Videos').length) },
-      { label: 'Travel Logs', value: String(posts.filter((post) => post.kind === 'Travel Logs').length), highlight: true },
-    ],
-    [posts],
-  );
-
   const visiblePosts = activeTab === 'All Posts' ? posts : posts.filter((post) => post.kind === activeTab);
 
   const closeComposer = () => {
@@ -96,7 +55,6 @@ export default function ProviderPostPage() {
   };
 
   const startEdit = (post: PostItem) => {
-    setError('');
     setEditingPost(post);
     setComposerOpen(true);
   };
@@ -112,27 +70,8 @@ export default function ProviderPostPage() {
       await create(values);
       setDraft(emptyPostDraft);
     }
-  };
 
-  const publish = async (values: PostDraft) => {
-    if (saving) return;
-    setSaving(true);
-    setError('');
-    try {
-      if (editingPost) {
-        const updated = await updatePost('provider', editingPost.id, values);
-        setPosts((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      } else {
-        const created = await createPost('provider', values);
-        setPosts((current) => [created, ...current]);
-        setDraft(emptyPostDraft);
-      }
-      closeComposer();
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setSaving(false);
-    }
+    closeComposer();
   };
 
   const saveDraft = (values: PostDraft) => {
@@ -141,34 +80,6 @@ export default function ProviderPostPage() {
   };
 
   const initialDraft: PostDraft = editingPost ? toDraft(editingPost) : draft;
-
-  if (!profile) {
-    return (
-      <div className="brand-backdrop h-screen overflow-hidden bg-[#f2f5fa] text-[#001a43]" style={{ fontFamily: 'Inter, sans-serif' }}>
-        <div className="relative mx-auto flex h-full max-w-[1600px]">
-          <Sidebar items={navigationItems} />
-          <main className="flex-1 overflow-y-auto bg-[#f3f5fa] px-8 py-8 lg:px-10">
-            <h1 className="text-4xl font-black tracking-[-0.06em]">My Post</h1>
-            {state.status === 'loading' ? <p className="mt-6 text-sm text-[#48566d]">Loading your posts…</p> : null}
-            {state.status === 'error' ? (
-              <p role="alert" className="mt-6 text-sm font-semibold text-red-600">
-                {state.message}
-              </p>
-            ) : null}
-            {state.status === 'signed-out' ? (
-              <p className="mt-6 text-sm text-[#48566d]">
-                Please{' '}
-                <Link href="/provider/login" className="font-bold text-[#0d4abe] underline">
-                  sign in as a provider
-                </Link>{' '}
-                to see your posts.
-              </p>
-            ) : null}
-          </main>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="brand-backdrop h-screen overflow-hidden bg-[#f2f5fa] text-[#001a43]" style={{ fontFamily: 'Inter, sans-serif' }}>
@@ -219,10 +130,7 @@ export default function ProviderPostPage() {
 
               <button
                 type="button"
-                onClick={() => {
-                  setError('');
-                  setComposerOpen(true);
-                }}
+                onClick={() => setComposerOpen(true)}
                 className="btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-semibold shadow-[0_12px_25px_rgba(13,74,190,0.28)] transition"
               >
                 <svg viewBox="0 0 24 24" className="h-4 w-4 stroke-current" fill="none" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -265,11 +173,11 @@ export default function ProviderPostPage() {
                     onCommentCount={setCommentCount}
                   />
                 ))
-              ) : postsStatus === 'ready' ? (
+              ) : (
                 <div className="rounded-[1.5rem] border border-dashed border-[#dfe7f5] bg-white/60 px-6 py-12 text-center text-[#566277]">
                   No {activeTab.toLowerCase()} yet.
                 </div>
-              ) : null}
+              )}
             </div>
           </div>
         </main>
