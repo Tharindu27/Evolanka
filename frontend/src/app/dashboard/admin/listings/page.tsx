@@ -10,7 +10,7 @@ export default function AdminListingsPage() {
       <PageHeader
         eyebrow="Marketplace"
         title="Listings & Packages"
-        description="Approve new tour packages, villas and vehicles, and choose what is featured on the home page."
+        description="Review new provider listings, check their documents, and approve them so travelers can book."
       />
       <ListingsManager />
     </div>

@@ -67,7 +67,7 @@ describe('AdminUsersService.setStatus', () => {
 });
 
 describe('AdminUsersService.providerListings', () => {
-  it('reports every category, with not-yet-connected ones marked', async () => {
+  it('reports every category, with hotels and taxis marked as not connected yet', async () => {
     const prisma = {
       provider: {
         findUnique: jest.fn().mockResolvedValue({
@@ -84,6 +84,25 @@ describe('AdminUsersService.providerListings', () => {
           _count: { locations: 0, posts: 0 },
         }),
       },
+      tourGuide: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            tourGuideId: 7,
+            reference: 'EVO-TG-2026-00007',
+            fullName: 'Nimal Perera',
+            primaryRegion: 'Kandy',
+            district: 'Kandy',
+            pricePerDay: 12000,
+            status: 'PENDING',
+            submittedAt: new Date('2026-03-01'),
+            languages: ['English', 'Sinhala'],
+            yearsExperience: 5,
+            sltdaRegistered: true,
+            documents: [{ url: 'https://res.cloudinary.com/demo/image/upload/v1/photo.jpg' }],
+          },
+        ]),
+      },
+      rentalService: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const module = await Test.createTestingModule({ providers: [AdminUsersService, { provide: PrismaService, useValue: prisma }] }).compile();
 
@@ -91,8 +110,16 @@ describe('AdminUsersService.providerListings', () => {
 
     expect(result.provider).toMatchObject({ id: 4, name: 'Lanka Wheels' });
     expect(result.categories.map((item) => item.category)).toEqual(['HOTEL', 'TOUR_GUIDE', 'RENTAL', 'TAXI']);
-    expect(result.categories.every((item) => item.connected === false && item.count === 0)).toBe(true);
-    expect(result.listings).toEqual([]);
+    expect(result.categories).toEqual([
+      { category: 'HOTEL', connected: false, count: 0 },
+      { category: 'TOUR_GUIDE', connected: true, count: 1 },
+      { category: 'RENTAL', connected: true, count: 0 },
+      { category: 'TAXI', connected: false, count: 0 },
+    ]);
+    expect(prisma.tourGuide.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { providerId: 4 } }));
+    expect(result.listings).toEqual([
+      expect.objectContaining({ id: 'TOUR_GUIDE-7', title: 'Nimal Perera', status: 'Pending', price: 'LKR 12,000 / day' }),
+    ]);
   });
 
   it('404s for a provider that does not exist', async () => {

@@ -11,6 +11,17 @@ export type LocationDecisionMail = {
   contributionsUrl: string;
 };
 
+export type ListingDecisionMail = {
+  to: string;
+  recipientName: string;
+  // e.g. "tour guide profile" or "rental service"
+  listingKind: string;
+  listingName: string;
+  decision: 'approved' | 'rejected' | 'suspended' | 'reinstated';
+  reason?: string | null;
+  listingsUrl: string;
+};
+
 export type AdminCredentialsMail = {
   to: string;
   roleLabel: string;
@@ -130,6 +141,55 @@ export class MailService {
       return true;
     } catch (error) {
       this.logger.error(`Failed to send location decision email to ${to}`, error instanceof Error ? error.stack : undefined);
+      return false;
+    }
+  }
+
+  // Never throws: the decision is already saved, so a mail problem is only reported back as `false`.
+  async sendListingDecision({ to, recipientName, listingKind, listingName, decision, reason, listingsUrl }: ListingDecisionMail) {
+    const name = `${listingKind} "${listingName}"`;
+    const subjects = {
+      approved: `Your ${name} is now active`,
+      reinstated: `Your ${name} is active again`,
+      rejected: `Update on your ${name}`,
+      suspended: `Your ${name} has been suspended`,
+    };
+    const messages = {
+      approved: `Good news! The EVOLANKA team approved your ${name}. It is now active and travelers can book it.`,
+      reinstated: `Your ${name} has been reinstated by the EVOLANKA team and is active again.`,
+      rejected: `Thank you for registering your ${name}. Unfortunately the EVOLANKA team could not approve it this time. You can correct the details and submit it again.`,
+      suspended: `Your ${name} has been suspended by the EVOLANKA team and is no longer shown to travelers.`,
+    };
+    const text = [
+      `Hi ${recipientName},`,
+      '',
+      messages[decision],
+      ...(reason ? ['', `Reason: ${reason}`] : []),
+      '',
+      `See your listings here: ${listingsUrl}`,
+    ].join('\n');
+    const html = `
+      <p>Hi ${escapeHtml(recipientName)},</p>
+      <p>${escapeHtml(messages[decision])}</p>
+      ${reason ? `<p><strong>Reason:</strong> ${escapeHtml(reason)}</p>` : ''}
+      <p><a href="${escapeHtml(listingsUrl)}">View your listings</a></p>`;
+
+    if (!this.transporter) {
+      this.logger.warn(`SMTP_HOST is not set, so no email was sent. Message for ${to}:\n${text}`);
+      return false;
+    }
+
+    try {
+      await this.transporter.sendMail({
+        from: process.env.MAIL_FROM || process.env.SMTP_USER || 'EVOLANKA <no-reply@evolanka.com>',
+        to,
+        subject: subjects[decision],
+        text,
+        html,
+      });
+      return true;
+    } catch (error) {
+      this.logger.error(`Failed to send listing decision email to ${to}`, error instanceof Error ? error.stack : undefined);
       return false;
     }
   }

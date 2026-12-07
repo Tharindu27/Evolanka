@@ -195,3 +195,52 @@ export type ProviderListings = {
 
 export const fetchProviderListings = async (providerId: number) =>
   (await adminApi.get<ProviderListings>(`/admin/users/providers/${providerId}/listings`)).data;
+
+// ── Listing review (tour guides and rentals today; hotels and taxis once their backends exist) ──
+
+export type ReviewableCategory = 'TOUR_GUIDE' | 'RENTAL';
+export type ListingReviewStatus = 'PENDING' | 'ACTIVE' | 'REJECTED' | 'SUSPENDED';
+export type ListingAction = 'approve' | 'reject' | 'suspend' | 'reinstate';
+
+export const listingReviewStatusLabels: Record<ListingReviewStatus, string> = {
+  PENDING: 'Pending',
+  ACTIVE: 'Active',
+  REJECTED: 'Rejected',
+  SUSPENDED: 'Suspended',
+};
+
+export type AdminListing = {
+  category: ReviewableCategory;
+  id: number;
+  reference: string;
+  title: string;
+  location: string;
+  status: ListingReviewStatus;
+  reason: string | null;
+  submittedAt: string;
+  reviewedAt: string | null;
+  provider: { id: number; name: string; email: string };
+  contactEmail: string;
+};
+
+export type AdminListingDetail = AdminListing & {
+  sections: { title: string; fields: { label: string; value: string }[] }[];
+  documents: { type: string; label: string; name: string; mimeType: string; size: number; uploadedAt: string }[];
+};
+
+export const fetchAdminListings = async () => (await adminApi.get<AdminListing[]>('/admin/listings')).data;
+
+export const fetchAdminListing = async (category: ReviewableCategory, id: number) =>
+  (await adminApi.get<AdminListingDetail>(`/admin/listings/${category}/${id}`)).data;
+
+export const decideAdminListing = async (category: ReviewableCategory, id: number, action: ListingAction, reason?: string) =>
+  (
+    await adminApi.patch<{ listing: AdminListingDetail; emailSent: boolean }>(`/admin/listings/${category}/${id}/status`, {
+      action,
+      ...(reason ? { reason } : {}),
+    })
+  ).data;
+
+// Documents need the admin token, so they are fetched as a blob and opened from a local object URL.
+export const fetchAdminListingDocument = async (category: ReviewableCategory, id: number, type: string) =>
+  (await adminApi.get<Blob>(`/admin/listings/${category}/${id}/documents/${type}`, { responseType: 'blob' })).data;
