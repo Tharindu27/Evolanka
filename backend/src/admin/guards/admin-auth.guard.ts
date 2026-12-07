@@ -31,6 +31,19 @@ export class ContentModeratorGuard implements CanActivate {
   }
 }
 
+// Tourist and provider accounts are managed by Super Admins, Content Moderators and Support Agents.
+@Injectable()
+export class AccountManagerGuard implements CanActivate {
+  canActivate(context: ExecutionContext) {
+    const { admin } = context.switchToHttp().getRequest<AdminRequest>();
+    const allowed: AdminRole[] = [AdminRole.SUPER_ADMIN, AdminRole.CONTENT_MODERATOR, AdminRole.SUPPORT_AGENT];
+    if (!admin || !allowed.includes(admin.role)) {
+      throw new ForbiddenException('Only Super Admins, Content Moderators and Support Agents can manage user accounts');
+    }
+    return true;
+  }
+}
+
 @Injectable()
 export class SuperAdminGuard implements CanActivate {
   canActivate(context: ExecutionContext) {

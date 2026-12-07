@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+import SignOutButton from '@/components/common/sign-out-button';
 import { navigationItems as defaultNavigationItems, type NavigationItem } from '@/data/provider-account-data';
 
 type SidebarProps = {
@@ -118,15 +119,15 @@ export default function Sidebar({ items = defaultNavigationItems }: SidebarProps
       </nav>
 
       <div className="mt-8 border-t border-[#e1e6f1] pt-5">
-        <button
-          type="button"
-          className="flex items-center gap-3 rounded-xl px-3 py-3 text-[0.98rem] font-medium text-[#d24d50] transition-colors hover:bg-[#fff1f1]"
+        <SignOutButton
+          role="provider"
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[0.98rem] font-medium text-[#d24d50] transition-colors hover:bg-[#fff1f1]"
         >
           <span className="text-[#d24d50]">
             <Icon type="signout" />
           </span>
           Sign Out
-        </button>
+        </SignOutButton>
       </div>
     </aside>
   );

@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { getFeedAuthor, type FeedStory } from '@/data/social-feed-data';
+import type { FeedStory } from '@/data/social-feed-data';
+import { getErrorMessage, type AuthRole } from '@/lib/api';
+import { createStory, deleteStory } from '@/lib/social-api';
 
 import FeedAvatar from './feed-avatar';
 
@@ -11,17 +13,21 @@ const TICK_MS = 50;
 
 type StoriesRowProps = {
   stories: FeedStory[];
+  role: AuthRole | null;
+  ownAuthorId: string | null;
+  onChanged: () => void;
 };
 
-export default function StoriesRow({ stories }: StoriesRowProps) {
+export default function StoriesRow({ stories, role, ownAuthorId, onChanged }: StoriesRowProps) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [viewed, setViewed] = useState<Set<string>>(new Set());
+  const [adding, setAdding] = useState(false);
 
   const markViewed = useCallback((id: string) => {
     setViewed((current) => (current.has(id) ? current : new Set(current).add(id)));
   }, []);
 
-  if (!stories.length) return null;
+  if (!stories.length && !role) return null;
 
   return (
     <>
@@ -30,9 +36,23 @@ export default function StoriesRow({ stories }: StoriesRowProps) {
         role="list"
         aria-label="Stories"
       >
+        {role ? (
+          <button
+            type="button"
+            role="listitem"
+            onClick={() => setAdding(true)}
+            className="flex h-[210px] w-[130px] shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-[1.15rem] border border-dashed border-[#c9d6ee] bg-[#f8fbff] text-center transition hover:border-[#0d4abe] hover:bg-[#eef3ff] sm:w-[140px]"
+          >
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#001a43] text-white">
+              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </span>
+            <span className="text-xs font-bold text-[#001a43]">Add story</span>
+          </button>
+        ) : null}
         {stories.map((story, index) => {
-          const author = getFeedAuthor(story.authorId);
-          if (!author) return null;
+          const author = story.author;
           const seen = viewed.has(story.id);
           const isProvider = author.role === 'provider';
           const ring = seen
@@ -80,12 +100,28 @@ export default function StoriesRow({ stories }: StoriesRowProps) {
         })}
       </div>
 
+      {stories.length === 0 ? <p className="text-sm text-[#6d7280]">No stories right now. Be the first to share one.</p> : null}
+
       {activeIndex !== null ? (
         <StoryViewer
           stories={stories}
           startIndex={activeIndex}
+          role={role}
+          ownAuthorId={ownAuthorId}
           onSeen={markViewed}
+          onChanged={onChanged}
           onClose={() => setActiveIndex(null)}
+        />
+      ) : null}
+
+      {adding && role ? (
+        <AddStoryDialog
+          role={role}
+          onClose={() => setAdding(false)}
+          onAdded={() => {
+            setAdding(false);
+            onChanged();
+          }}
         />
       ) : null}
     </>
@@ -95,18 +131,34 @@ export default function StoriesRow({ stories }: StoriesRowProps) {
 type StoryViewerProps = {
   stories: FeedStory[];
   startIndex: number;
+  role: AuthRole | null;
+  ownAuthorId: string | null;
   onSeen: (id: string) => void;
+  onChanged: () => void;
   onClose: () => void;
 };
 
-function StoryViewer({ stories, startIndex, onSeen, onClose }: StoryViewerProps) {
+function StoryViewer({ stories, startIndex, role, ownAuthorId, onSeen, onChanged, onClose }: StoryViewerProps) {
   const [storyIndex, setStoryIndex] = useState(startIndex);
   const [frameIndex, setFrameIndex] = useState(0);
   const [progress, setProgress] = useState(0);
 
   const story = stories[storyIndex];
-  const author = getFeedAuthor(story.authorId);
+  const author = story.author;
   const frame = story.frames[frameIndex];
+  const [deleting, setDeleting] = useState(false);
+
+  const removeFrame = async () => {
+    if (!role || deleting) return;
+    setDeleting(true);
+    try {
+      await deleteStory(role, frame.id);
+      onChanged();
+      onClose();
+    } catch {
+      setDeleting(false);
+    }
+  };
 
   const next = useCallback(() => {
     setProgress(0);
@@ -157,8 +209,6 @@ function StoryViewer({ stories, startIndex, onSeen, onClose }: StoryViewerProps)
     };
   });
 
-  if (!author) return null;
-
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-[#001a43]/80 p-4 backdrop-blur-sm"
@@ -190,6 +240,13 @@ function StoryViewer({ stories, startIndex, onSeen, onClose }: StoryViewerProps)
             <div className="truncate text-sm font-bold">{author.name}</div>
             <div className="text-xs text-white/75">{frame.postedAgo}</div>
           </div>
+          {ownAuthorId && story.authorId === ownAuthorId ? (
+            <button type="button" aria-label="Delete this story" onClick={removeFrame} disabled={deleting} className="rounded-full p-2 text-white transition hover:bg-white/20 disabled:opacity-50">
+              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+              </svg>
+            </button>
+          ) : null}
           <button type="button" aria-label="Close story" onClick={onClose} className="rounded-full p-2 text-white transition hover:bg-white/20">
             <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6 6 18" />
@@ -201,6 +258,83 @@ function StoryViewer({ stories, startIndex, onSeen, onClose }: StoryViewerProps)
 
         <button type="button" aria-label="Previous story" onClick={previous} className="absolute inset-y-20 left-0 w-1/3" />
         <button type="button" aria-label="Next story" onClick={next} className="absolute inset-y-20 right-0 w-2/3" />
+      </div>
+    </div>
+  );
+}
+
+function AddStoryDialog({ role, onClose, onAdded }: { role: AuthRole; onClose: () => void; onAdded: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState('');
+  const [caption, setCaption] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  const submit = async () => {
+    if (!file || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await createStory(role, file, caption);
+      onAdded();
+    } catch (failure) {
+      setError(getErrorMessage(failure));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#001a43]/60 p-4 backdrop-blur-sm"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div role="dialog" aria-modal="true" aria-label="Add story" className="w-full max-w-sm rounded-[22px] bg-white p-6 shadow-[0_30px_80px_rgba(0,26,67,0.35)]">
+        <h3 className="text-lg font-black tracking-[-0.03em] text-[#001a43]">Add to your story</h3>
+        <p className="mt-1 text-xs text-[#6d7280]">Stories disappear after 24 hours.</p>
+
+        <label className="mt-4 flex aspect-[9/12] cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-dashed border-[#c9d6ee] bg-[#f8fbff] text-sm font-semibold text-[#0d4abe] transition hover:border-[#0d4abe]">
+          {preview ? <img src={preview} alt="Story preview" className="h-full w-full object-cover" /> : 'Choose a photo'}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+          />
+        </label>
+
+        <input
+          value={caption}
+          maxLength={200}
+          onChange={(event) => setCaption(event.target.value)}
+          placeholder="Add a caption (optional)"
+          aria-label="Story caption"
+          className="mt-3 w-full rounded-xl border border-[#dfe7f5] px-3.5 py-2.5 text-sm text-[#001a43] outline-none focus:border-[#0d4abe]"
+        />
+
+        {error ? <p className="mt-3 text-xs font-semibold text-[#c4161c]">{error}</p> : null}
+
+        <div className="mt-5 flex justify-end gap-3">
+          <button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-sm font-semibold text-[#4f586e] hover:bg-[#eef3ff]">
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={submit}
+            disabled={!file || busy}
+            className="btn-primary rounded-xl px-6 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {busy ? 'Sharing...' : 'Share story'}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -22,6 +22,7 @@ const statusTone: Record<string, Tone> = {
   Rejected: "danger",
   Banned: "danger",
   Cancelled: "danger",
+  Removed: "danger",
   Failed: "danger",
   Refunded: "neutral",
   Hidden: "neutral",

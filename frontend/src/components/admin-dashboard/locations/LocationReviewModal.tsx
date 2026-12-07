@@ -29,7 +29,7 @@ interface LocationReviewModalProps {
   onDecided: (message: string) => void;
 }
 
-const emailNote = (decision: LocationDecision) => {
+export const emailNote = (decision: LocationDecision) => {
   if (decision.emailSent === null) return "";
   return decision.emailSent
     ? ` An email was sent to ${decision.recipientEmail}.`

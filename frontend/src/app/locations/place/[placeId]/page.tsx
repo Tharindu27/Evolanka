@@ -22,9 +22,9 @@ export default async function PlaceDetailPage({ params, searchParams }: PlaceDet
   const backHref = resolvedSearchParams.from || '/locations';
 
   return (
-    <div className="bg-white text-[#001a43]">
+    <div className="flex min-h-screen flex-col bg-[#f8fbff] text-[#001a43]">
       <Navbar />
-      <main className="mx-auto max-w-[1440px] px-6 pb-24 pt-24 md:px-12">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pb-20 pt-28 sm:px-6 md:px-12">
         <PlaceDetailContent place={place} backHref={backHref} />
       </main>
       <Footer />

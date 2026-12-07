@@ -16,6 +16,7 @@ import { LoginDto } from '../auth/dto/login.dto';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { AdminForgotPasswordDto, AdminResetPasswordDto } from './dto/password-reset.dto';
 import { CreateAdminDto } from './dto/create-admin.dto';
 
 export type AdminView = {
@@ -31,6 +32,9 @@ const SALT_ROUNDS = 10;
 // Used to keep login timing similar when the email is unknown.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', SALT_ROUNDS);
 const ADMIN_TOKEN_TTL = '8h';
+const RESET_MINUTES = 30;
+const RESET_PURPOSE = 'admin-password-reset';
+const RESET_MESSAGE = 'If an admin account exists for this email, a password reset link has been sent to it.';
 const DEFAULT_ADMIN_EMAIL = 'admin@evolanka.com';
 const DEFAULT_ADMIN_PASSWORD = 'password123';
 
@@ -141,6 +145,57 @@ export class AdminService implements OnModuleInit {
       data: { password: await bcrypt.hash(dto.newPassword, SALT_ROUNDS) },
     });
     return { message: 'Password updated' };
+  }
+
+  // Always the same answer, so the form cannot be used to find out which emails are admins.
+  async requestPasswordReset(dto: AdminForgotPasswordDto) {
+    const admin = await this.prisma.admin.findUnique({ where: { email: dto.email.trim().toLowerCase() } });
+    // The seeded default account has no real inbox.
+    if (admin && !admin.isBootstrap) {
+      const token = await this.jwt.signAsync(
+        { sub: admin.adminId, role: 'admin', purpose: RESET_PURPOSE },
+        { secret: this.resetSecret(admin.password), expiresIn: `${RESET_MINUTES}m` },
+      );
+      const base = process.env.FRONTEND_URL || 'http://localhost:3000';
+      await this.mail.sendPasswordReset({
+        to: admin.email,
+        recipientName: admin.name,
+        resetUrl: `${base}/admin/reset-password?token=${encodeURIComponent(token)}`,
+        minutesValid: RESET_MINUTES,
+        accountLabel: 'admin',
+      });
+    }
+    return { message: RESET_MESSAGE };
+  }
+
+  async resetPassword(dto: AdminResetPasswordDto) {
+    const invalid = () => new BadRequestException('This reset link is invalid or has expired. Please request a new one.');
+
+    // Decoding only says which admin to load; the token is trusted after verification below.
+    const claims = this.jwt.decode<{ sub?: unknown; role?: unknown; purpose?: unknown } | null>(dto.token);
+    if (!claims || claims.purpose !== RESET_PURPOSE || claims.role !== 'admin' || typeof claims.sub !== 'number') throw invalid();
+
+    const admin = await this.prisma.admin.findUnique({ where: { adminId: claims.sub } });
+    if (!admin || admin.isBootstrap) throw invalid();
+    try {
+      // Signed with the current password hash, so the link stops working once the password changes.
+      await this.jwt.verifyAsync(dto.token, { secret: this.resetSecret(admin.password) });
+    } catch {
+      throw invalid();
+    }
+    if (await bcrypt.compare(dto.password, admin.password)) {
+      throw new BadRequestException('Choose a new password different from your current password');
+    }
+
+    await this.prisma.admin.update({
+      where: { adminId: admin.adminId },
+      data: { password: await bcrypt.hash(dto.password, SALT_ROUNDS) },
+    });
+    return { message: 'Your password has been reset. You can sign in now.' };
+  }
+
+  private resetSecret(passwordHash: string) {
+    return `${process.env.JWT_SECRET}:${RESET_PURPOSE}:${passwordHash}`;
   }
 
   async list() {

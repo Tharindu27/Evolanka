@@ -2,9 +2,12 @@
 
 import { useState } from 'react';
 
-import { getFeedAuthor, type FeedAuthor, type FeedPost } from '@/data/social-feed-data';
+import { reportReasons, type FeedPost } from '@/data/social-feed-data';
+import { getErrorMessage, type AuthRole } from '@/lib/api';
+import { reportPost } from '@/lib/social-api';
 
 import FeedAvatar from './feed-avatar';
+import PostComments from './post-comments';
 
 const iconProps = {
   viewBox: '0 0 24 24',
@@ -18,20 +21,46 @@ const iconProps = {
 
 type FeedPostCardProps = {
   post: FeedPost;
-  author?: FeedAuthor;
-  saved: boolean;
-  onToggleSave: (postId: string) => void;
+  role: AuthRole | null;
+  isOwn: boolean;
+  onToggleLike: (post: FeedPost) => void;
+  onToggleSave: (post: FeedPost) => void;
+  onCommentCount: (postId: string, count: number) => void;
 };
 
-export default function FeedPostCard({ post, author: authorOverride, saved, onToggleSave }: FeedPostCardProps) {
-  const author = authorOverride ?? getFeedAuthor(post.authorId);
-  const [liked, setLiked] = useState(false);
+export default function FeedPostCard({ post, role, isOwn, onToggleLike, onToggleSave, onCommentCount }: FeedPostCardProps) {
+  const { author, liked, saved } = post;
   const [slide, setSlide] = useState(0);
-
-  if (!author) return null;
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [notice, setNotice] = useState('');
 
   const isProvider = author.role === 'provider';
   const count = post.images.length;
+
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/social-feed`);
+      setNotice('Link copied to clipboard');
+    } catch {
+      setNotice('Could not copy the link');
+    }
+    window.setTimeout(() => setNotice(''), 2500);
+  };
+
+  const report = async (reason: string) => {
+    setReportOpen(false);
+    if (!role) {
+      setNotice('Sign in to report a post');
+    } else {
+      try {
+        setNotice((await reportPost(role, post.id, reason)).message);
+      } catch (error) {
+        setNotice(getErrorMessage(error));
+      }
+    }
+    window.setTimeout(() => setNotice(''), 3500);
+  };
 
   return (
     <article className="overflow-hidden rounded-[1.5rem] border border-[#dde6f4] bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] shadow-[0_18px_40px_rgba(15,23,42,0.05)] ring-1 ring-white/80">
@@ -46,8 +75,11 @@ export default function FeedPostCard({ post, author: authorOverride, saved, onTo
                 isProvider ? 'bg-[#fbf3d9] text-[#8a6d0f]' : 'bg-[#edf4ff] text-[#0f3d9c]',
               ].join(' ')}
             >
-              {isProvider ? author.providerType ?? 'Provider' : 'Tourist'}
+              {isProvider ? 'Provider' : 'Tourist'}
             </span>
+            {post.pinned ? (
+              <span className="rounded-full bg-[#fbf3d9] px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#8a6d0f]">Pinned</span>
+            ) : null}
             {post.isNew ? (
               <span className="rounded-full bg-[#e6f4ea] px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-[#0f9d58]">New</span>
             ) : null}
@@ -61,6 +93,38 @@ export default function FeedPostCard({ post, author: authorOverride, saved, onTo
             <span>&middot; {post.postedAgo}</span>
           </div>
         </div>
+        {!isOwn ? (
+          <div className="relative">
+            <button
+              type="button"
+              aria-label="Report post"
+              aria-haspopup="menu"
+              aria-expanded={reportOpen}
+              onClick={() => setReportOpen((open) => !open)}
+              className="rounded-full p-2 text-[#8a93a6] transition hover:bg-[#eef3ff] hover:text-[#c4161c]"
+            >
+              <svg {...iconProps}>
+                <path d="M5 21V4m0 0h11l-2 4 2 4H5" />
+              </svg>
+            </button>
+            {reportOpen ? (
+              <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-52 overflow-hidden rounded-xl border border-[#dfe4f2] bg-white py-1 shadow-[0_18px_40px_rgba(0,26,67,0.16)]">
+                <p className="px-4 py-2 text-[0.68rem] font-bold uppercase tracking-[0.12em] text-[#6d7280]">Report this post</p>
+                {reportReasons.map((reason) => (
+                  <button
+                    key={reason}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => report(reason)}
+                    className="block w-full px-4 py-2 text-left text-sm font-semibold text-[#001a43] transition hover:bg-[#eef3ff]"
+                  >
+                    {reason}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </header>
 
       <div className="px-5 pb-3">
@@ -122,24 +186,29 @@ export default function FeedPostCard({ post, author: authorOverride, saved, onTo
         <div className="flex items-center gap-6">
           <button
             type="button"
-            onClick={() => setLiked((value) => !value)}
+            onClick={() => onToggleLike(post)}
             aria-pressed={liked}
             className="inline-flex items-center gap-2 font-medium transition hover:text-[#001a43]"
           >
             <svg viewBox="0 0 24 24" className={['h-4 w-4', liked ? 'fill-[#c4161c] stroke-[#c4161c]' : 'fill-none stroke-current'].join(' ')} strokeWidth="1.8" aria-hidden="true">
               <path d="M12 20.5s-7.5-4.4-9-8.2C1.7 9.4 3.9 5 8.5 5c2 0 3.1 1.1 3.5 2.1.4-1 1.5-2.1 3.5-2.1 4.6 0 6.8 4.4 5.5 7.3-1.5 3.8-9 8.2-9 8.2Z" />
             </svg>
-            <span className="font-bold text-[#001a43]">{post.likes + (liked ? 1 : 0)}</span> Likes
+            <span className="font-bold text-[#001a43]">{post.likes}</span> Likes
           </button>
 
-          <span className="inline-flex items-center gap-2 font-medium">
+          <button
+            type="button"
+            onClick={() => setCommentsOpen((open) => !open)}
+            aria-expanded={commentsOpen}
+            className="inline-flex items-center gap-2 font-medium transition hover:text-[#001a43]"
+          >
             <svg {...iconProps}>
               <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.7A8 8 0 1 1 21 12Z" />
             </svg>
             <span className="font-bold text-[#001a43]">{post.comments}</span> Comments
-          </span>
+          </button>
 
-          <button type="button" className="inline-flex items-center gap-2 font-medium transition hover:text-[#001a43]">
+          <button type="button" onClick={share} className="inline-flex items-center gap-2 font-medium transition hover:text-[#001a43]">
             <svg {...iconProps}>
               <circle cx="18" cy="5" r="2.5" />
               <circle cx="6" cy="12" r="2.5" />
@@ -152,7 +221,7 @@ export default function FeedPostCard({ post, author: authorOverride, saved, onTo
 
         <button
           type="button"
-          onClick={() => onToggleSave(post.id)}
+          onClick={() => onToggleSave(post)}
           aria-pressed={saved}
           aria-label={saved ? 'Remove bookmark' : 'Bookmark post'}
           className="transition hover:text-[#001a43]"
@@ -162,6 +231,10 @@ export default function FeedPostCard({ post, author: authorOverride, saved, onTo
           </svg>
         </button>
       </footer>
+
+      {notice ? <p className="px-5 pb-3 text-xs font-semibold text-[#0d4abe]" role="status">{notice}</p> : null}
+
+      {commentsOpen ? <PostComments postId={post.id} role={role} onCountChange={(value) => onCommentCount(post.id, value)} /> : null}
     </article>
   );
 }

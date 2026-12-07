@@ -1,12 +1,17 @@
 import { Module } from '@nestjs/common';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AdminModule } from '../admin/admin.module';
 import { AuthModule } from '../auth/auth.module';
-import { StorageModule } from '../storage/storage.module';
-import { PostsController, PublicPostsController } from './posts.controller';
+import { MediaModule } from '../media/media.module';
+import { AdminSocialController } from './admin-social.controller';
+import { OptionalJwtAuthGuard } from './optional-auth.guard';
+import { PostsController, StoriesController } from './posts.controller';
 import { PostsService } from './posts.service';
+import { SocialAdminService } from './social-admin.service';
 
 @Module({
-  imports: [AuthModule, StorageModule],
-  controllers: [PostsController, PublicPostsController],
-  providers: [PostsService],
+  imports: [AuthModule, AdminModule, MediaModule, ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }])],
+  controllers: [PostsController, StoriesController, AdminSocialController],
+  providers: [PostsService, SocialAdminService, OptionalJwtAuthGuard],
 })
 export class PostsModule {}

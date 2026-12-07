@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Req, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Req, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { JwtAuthGuard, type AuthRequest } from '../common/guards/jwt-auth.guard';
 import { SubmitLocationDto } from './dto/submit-location.dto';
@@ -17,6 +17,20 @@ export class LocationsController {
   @UseInterceptors(locationImages())
   submit(@Req() req: AuthRequest, @Body() dto: SubmitLocationDto, @UploadedFiles() files: LocationFiles) {
     return this.locations.submit(req.user, dto.data, files ?? {});
+  }
+
+  // Edits a draft or rejected location; it is saved again as a draft or sent for review.
+  @Put(':id')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 30, ttl: 3_600_000 } })
+  @UseInterceptors(locationImages())
+  update(
+    @Req() req: AuthRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SubmitLocationDto,
+    @UploadedFiles() files: LocationFiles,
+  ) {
+    return this.locations.updateMine(req.user, id, dto.data, files ?? {});
   }
 
   @Get('mine')

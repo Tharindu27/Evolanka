@@ -12,16 +12,13 @@ import Sidebar from '@/components/provider/common/sidebar';
 import { navigationItems } from '@/data/provider-account-data';
 import {
   emptyPostDraft,
-  postProfile,
   postTabs,
   type PostDraft,
   type PostItem,
-  type PostPersonalDetails,
   type PostTab,
 } from '@/data/customer-post-data';
-import { getErrorMessage } from '@/lib/api';
-import { createPost, deletePost, fetchMyPosts, updatePost } from '@/lib/posts-api';
-import { useProfile } from '@/lib/use-profile';
+import { useMyPosts } from '@/lib/use-my-posts';
+import { memberSince, toPersonalDetails, toPostStats, toProfileUpdate, usePostProfile } from '@/lib/use-post-profile';
 
 function toDraft(post: PostItem): PostDraft {
   return {
@@ -31,23 +28,25 @@ function toDraft(post: PostItem): PostDraft {
     serviceType: post.service?.type ?? emptyPostDraft.serviceType,
     serviceName: post.service?.name ?? '',
     visibility: post.visibility ?? 'Public',
-    media: post.media ?? [],
+    media: (post.media ?? []).map((item, index) => ({
+      id: `server-${item.id}`,
+      serverId: item.id,
+      type: item.type,
+      url: item.url,
+      name: item.type === 'video' ? 'Video' : `Photo ${index + 1}`,
+    })),
   };
 }
 
 export default function ProviderPostPage() {
   const state = useProfile('provider');
   const [activeTab, setActiveTab] = useState<PostTab>('All Posts');
-  const [posts, setPosts] = useState<PostItem[]>([]);
-  const [postsStatus, setPostsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
+  const { posts, notices, loading, error, create, update, remove, toggleLike, toggleSave, setCommentCount } = useMyPosts('provider');
   const [composerOpen, setComposerOpen] = useState(false);
   const [draft, setDraft] = useState<PostDraft>(emptyPostDraft);
   const [editingPost, setEditingPost] = useState<PostItem | null>(null);
-  const [bio, setBio] = useState('');
-  const [coverImage, setCoverImage] = useState(postProfile.coverImage);
-  const [personalOverrides, setPersonalOverrides] = useState<Partial<PostPersonalDetails>>({});
+  const account = usePostProfile('provider');
+  const { profile } = account;
   const [bioOpen, setBioOpen] = useState(false);
 
   const signedIn = state.status === 'ready';
@@ -91,21 +90,6 @@ export default function ProviderPostPage() {
 
   const visiblePosts = activeTab === 'All Posts' ? posts : posts.filter((post) => post.kind === activeTab);
 
-  const changeCover = (file: File) => {
-    const url = URL.createObjectURL(file);
-
-    setCoverImage((previous) => {
-      if (previous.startsWith('blob:')) URL.revokeObjectURL(previous);
-      return url;
-    });
-  };
-
-  const removeCover = () =>
-    setCoverImage((previous) => {
-      if (previous.startsWith('blob:')) URL.revokeObjectURL(previous);
-      return '';
-    });
-
   const closeComposer = () => {
     setComposerOpen(false);
     setEditingPost(null);
@@ -117,13 +101,16 @@ export default function ProviderPostPage() {
     setComposerOpen(true);
   };
 
-  const removePost = async (post: PostItem) => {
-    setError('');
-    try {
-      await deletePost('provider', post.id);
-      setPosts((current) => current.filter((item) => item.id !== post.id));
-    } catch (err) {
-      setError(getErrorMessage(err));
+  const deletePost = async (post: PostItem) => {
+    await remove(post);
+  };
+
+  const publish = async (values: PostDraft) => {
+    if (editingPost) {
+      await update(editingPost, values);
+    } else {
+      await create(values);
+      setDraft(emptyPostDraft);
     }
   };
 
@@ -191,13 +178,21 @@ export default function ProviderPostPage() {
         <main className="flex-1 overflow-y-auto bg-[#f3f5fa] px-8 py-8 lg:px-10">
           <div className="max-w-[1120px]">
             <PostProfileHeader
-              account={{ name: profile.name, location: 'Sri Lanka', email: profile.email, isVerified: false }}
-              profile={{ ...postProfile, memberSince: '', followers: '0', following: '0', stats, bio, coverImage }}
-              onCoverChange={changeCover}
-              onCoverRemove={removeCover}
+              name={profile?.name ?? ''}
+              avatarUrl={profile?.profilePicture ?? null}
+              coverImage={profile?.coverPicture ?? ''}
+              bio={profile?.bio ?? ''}
+              memberSince={memberSince(profile?.createdAt)}
+              stats={toPostStats(posts)}
+              busy={account.busy}
+              error={account.error || account.loadError}
+              onAvatarChange={account.setAvatar}
+              onAvatarRemove={account.removeAvatar}
+              onCoverChange={account.setCover}
+              onCoverRemove={account.removeCover}
               memberLabel="Service Provider"
             />
-            <PostPersonalInfo info={personal} onEditBio={() => setBioOpen(true)} />
+            <PostPersonalInfo info={toPersonalDetails(profile)} onEditBio={() => setBioOpen(true)} />
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-3">
@@ -237,20 +232,38 @@ export default function ProviderPostPage() {
               </button>
             </div>
 
-            {error ? (
-              <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
-                {error}
-              </p>
+            {notices.length > 0 ? (
+              <section className="mt-6 rounded-[1.25rem] border border-[#f5d9a8] bg-[#fffaf0] p-5" aria-label="Moderation notices">
+                <h2 className="text-sm font-black uppercase tracking-[0.12em] text-[#8a6d0f]">Notices from moderators</h2>
+                <ul className="mt-3 space-y-2">
+                  {notices.slice(0, 5).map((notice) => (
+                    <li key={notice.id} className="text-sm text-[#5b4a14]">
+                      {notice.message}
+                      <span className="ml-2 text-xs text-[#a28116]">{new Date(notice.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ) : null}
 
             <div className="mt-6 space-y-6">
-              {postsStatus === 'loading' ? (
-                <div className="rounded-[1.5rem] border border-dashed border-[#dfe7f5] bg-white/60 px-6 py-12 text-center text-[#566277]">
-                  Loading your posts…
-                </div>
+              {loading ? (
+                <div className="rounded-[1.5rem] border border-[#dfe7f5] bg-white/60 px-6 py-12 text-center text-[#566277]">Loading your posts...</div>
+              ) : error ? (
+                <div className="rounded-[1.5rem] border border-[#f4c7c7] bg-[#fff5f5] px-6 py-12 text-center text-sm font-semibold text-[#c4161c]">{error}</div>
               ) : visiblePosts.length > 0 ? (
                 visiblePosts.map((post) => (
-                  <PostCard key={post.id} post={post} authorName={profile.name} onEdit={startEdit} onDelete={removePost} />
+                  <PostCard
+                    key={post.id}
+                    post={post}
+                    authorName={profile?.name ?? ''}
+                    role="provider"
+                    onEdit={startEdit}
+                    onDelete={deletePost}
+                    onToggleLike={toggleLike}
+                    onToggleSave={toggleSave}
+                    onCommentCount={setCommentCount}
+                  />
                 ))
               ) : postsStatus === 'ready' ? (
                 <div className="rounded-[1.5rem] border border-dashed border-[#dfe7f5] bg-white/60 px-6 py-12 text-center text-[#566277]">
@@ -272,14 +285,13 @@ export default function ProviderPostPage() {
         />
       ) : null}
 
-      {bioOpen ? (
+      {bioOpen && profile ? (
         <EditBioModal
-          initialBio={bio}
-          initialInfo={personal}
+          initialBio={profile.bio ?? ''}
+          initialInfo={toPersonalDetails(profile)}
           onClose={() => setBioOpen(false)}
-          onSave={(value, info) => {
-            setBio(value);
-            setPersonalOverrides(info);
+          onSave={async (value, info) => {
+            await account.saveDetails(toProfileUpdate(value, info));
             setBioOpen(false);
           }}
         />

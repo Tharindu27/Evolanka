@@ -22,6 +22,10 @@ model Tourist {
   password       String
   mobileNumber   String
   profilePicture String?
+  coverPicture   String?
+  bio            String?
+  dateOfBirth    DateTime?  @db.Date
+  nativeLanguage String?
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
   locations      Location[]
@@ -30,6 +34,17 @@ model Tourist {
   guideReviews   GuideReview[]
   rentalBookings RentalBooking[]
   rentalReviews  RentalReview[]
+
+  // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
+  accountStatus       AccountStatus @default(ACTIVE)
+  accountStatusReason String?
+  accountStatusAt     DateTime?
+
+  socialSuspendedUntil DateTime?
+  socialSuspendReason  String?
+  posts                Post[]
+  stories              Story[]
+  moderationNotices    ModerationNotice[]
 }
 
 model Provider {
@@ -39,12 +54,35 @@ model Provider {
   password       String
   mobileNumber   String
   profilePicture String?
+  coverPicture   String?
+  bio            String?
+  dateOfBirth    DateTime?  @db.Date
+  nativeLanguage String?
+  gender         String?
+  country        String?
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
   locations      Location[]
   posts          Post[]
   tourGuide      TourGuide?
   rentalService  RentalService?
+
+  // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
+  accountStatus       AccountStatus @default(ACTIVE)
+  accountStatusReason String?
+  accountStatusAt     DateTime?
+
+  socialSuspendedUntil DateTime?
+  socialSuspendReason  String?
+  posts                Post[]
+  stories              Story[]
+  moderationNotices    ModerationNotice[]
+}
+
+enum AccountStatus {
+  ACTIVE
+  RESTRICTED
+  BANNED
 }
 
 enum AdminRole {
@@ -504,20 +542,172 @@ model Post {
   tourist  Tourist?    @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
   provider Provider?   @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
   media    PostMedia[]
+enum AccountType {
+  TOURIST
+  PROVIDER
+}
 
+enum PostVisibility {
+  PUBLIC
+  MEMBERS
+  PRIVATE
+}
+
+enum PostStatus {
+  ACTIVE
+  HIDDEN
+  REMOVED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+enum ModerationKind {
+  HIDDEN
+  DELETED
+  WARNING
+  SUSPENDED
+}
+
+model Post {
+  postId           Int            @id @default(autoincrement())
+  authorType       AccountType
+  touristId        Int?
+  providerId       Int?
+  caption          String         @default("")
+  location         String         @default("")
+  tags             String[]
+  serviceType      String?
+  serviceName      String?
+  visibility       PostVisibility @default(PUBLIC)
+  status           PostStatus     @default(ACTIVE)
+  moderationReason String?
+  moderatedAt      DateTime?
+  moderatedByName  String?
+  isPinned         Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  tourist  Tourist?  @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  provider Provider? @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+
+  media    PostMedia[]
+  likes    PostLike[]
+  saves    PostSave[]
+  comments PostComment[]
+  reports  PostReport[]
+
+  @@index([status, visibility, createdAt])
   @@index([touristId])
   @@index([providerId])
 }
 
 model PostMedia {
-  mediaId     Int    @id @default(autoincrement())
-  postId      Int
-  // image or video
-  type        String
-  storagePath String
-  position    Int    @default(0)
+  mediaId   Int       @id @default(autoincrement())
+  postId    Int
+  type      MediaType
+  url       String
+  // Cloudinary id, needed to delete the file when the post is removed.
+  publicId  String
+  position  Int       @default(0)
+  createdAt DateTime  @default(now())
 
   post Post @relation(fields: [postId], references: [postId], onDelete: Cascade)
 
   @@index([postId])
+}
+
+model PostLike {
+  likeId    Int         @id @default(autoincrement())
+  postId    Int
+  actorType AccountType
+  actorId   Int
+  createdAt DateTime    @default(now())
+
+  post Post @relation(fields: [postId], references: [postId], onDelete: Cascade)
+
+  @@unique([postId, actorType, actorId])
+}
+
+model PostSave {
+  saveId    Int         @id @default(autoincrement())
+  postId    Int
+  actorType AccountType
+  actorId   Int
+  createdAt DateTime    @default(now())
+
+  post Post @relation(fields: [postId], references: [postId], onDelete: Cascade)
+
+  @@unique([postId, actorType, actorId])
+  @@index([actorType, actorId])
+}
+
+model PostComment {
+  commentId  Int         @id @default(autoincrement())
+  postId     Int
+  actorType  AccountType
+  actorId    Int
+  // Kept even if the account is later deleted.
+  authorName String
+  text       String
+  createdAt  DateTime    @default(now())
+
+  post Post @relation(fields: [postId], references: [postId], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+}
+
+model PostReport {
+  reportId     Int         @id @default(autoincrement())
+  postId       Int
+  reporterType AccountType
+  reporterId   Int
+  reporterName String
+  reason       String
+  note         String?
+  dismissed    Boolean     @default(false)
+  createdAt    DateTime    @default(now())
+
+  post Post @relation(fields: [postId], references: [postId], onDelete: Cascade)
+
+  @@unique([postId, reporterType, reporterId])
+}
+
+// A single story frame; it disappears from the feed once expiresAt has passed.
+model Story {
+  storyId    Int         @id @default(autoincrement())
+  authorType AccountType
+  touristId  Int?
+  providerId Int?
+  imageUrl   String
+  publicId   String
+  caption    String      @default("")
+  createdAt  DateTime    @default(now())
+  expiresAt  DateTime
+
+  tourist  Tourist?  @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  provider Provider? @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+// What an author is shown on "My Posts" after an admin acts on their post or account.
+model ModerationNotice {
+  noticeId    Int            @id @default(autoincrement())
+  accountType AccountType
+  touristId   Int?
+  providerId  Int?
+  postId      Int?
+  kind        ModerationKind
+  message     String
+  adminName   String
+  createdAt   DateTime       @default(now())
+
+  tourist  Tourist?  @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  provider Provider? @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+
+  @@index([touristId])
+  @@index([providerId])
 }

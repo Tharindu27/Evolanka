@@ -58,6 +58,8 @@ export type LocationInput = {
   longitude?: number;
   travelTips?: string[];
   draft?: boolean;
+  // Only when editing: saved photos to keep; any other saved photo is removed.
+  keepPhotoIds?: number[];
 };
 
 export const MAX_GALLERY_PHOTOS = 10;
@@ -75,6 +77,14 @@ const authHeaders = (role: AuthRole) => ({ Authorization: `Bearer ${getToken(rol
 export const submitLocation = async (role: AuthRole, input: LocationInput, cover: File | null, gallery: File[]) =>
   (
     await api.post<ApiLocation>('/locations', buildLocationFormData(input, cover, gallery), {
+      headers: { ...authHeaders(role), 'Content-Type': 'multipart/form-data' },
+    })
+  ).data;
+
+// Edits a draft or rejected location: saves it again as a draft, or sends it for review.
+export const updateLocation = async (role: AuthRole, id: number, input: LocationInput, cover: File | null, gallery: File[]) =>
+  (
+    await api.put<ApiLocation>(`/locations/${id}`, buildLocationFormData(input, cover, gallery), {
       headers: { ...authHeaders(role), 'Content-Type': 'multipart/form-data' },
     })
   ).data;

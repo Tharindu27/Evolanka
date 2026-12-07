@@ -78,6 +78,8 @@ const toContribution = (location: ApiLocation): Contribution => {
 };
 
 export default function ContributionDashboard({ newLocationHref, role = 'tourist' }: ContributionDashboardProps) {
+  // e.g. /customer/profile/contributions/new -> /customer/profile/contributions
+  const contributionsBase = newLocationHref.replace(/\/new$/, '');
   const [items, setItems] = useState<Contribution[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -166,7 +168,7 @@ export default function ContributionDashboard({ newLocationHref, role = 'tourist
 
         <div className="mt-7 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {visibleItems.map((item) => (
-            <ContributionCard key={item.id} item={item} onWithdraw={withdraw} onDelete={remove} />
+            <ContributionCard key={item.id} item={item} onWithdraw={withdraw} onDelete={remove} editHref={`${contributionsBase}/${item.locationId}/edit`} />
           ))}
 
           {error ? (
