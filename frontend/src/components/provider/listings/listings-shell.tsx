@@ -15,6 +15,7 @@ type ListingsShellProps = {
   activeFilter?: string;
   onFilterChange?: (value: string) => void;
   isEmpty?: boolean;
+  emptyMessage?: ReactNode;
   children: ReactNode;
 };
 
@@ -28,6 +29,7 @@ export function ListingsShell({
   activeFilter = '',
   onFilterChange,
   isEmpty = false,
+  emptyMessage = 'No listings match your search.',
   children,
 }: ListingsShellProps) {
   return (
@@ -95,7 +97,7 @@ export function ListingsShell({
 
           {isEmpty ? (
             <div className="mt-10 rounded-[1.5rem] border border-dashed border-[#c9d5e6] bg-white px-6 py-12 text-center text-[#48566d]">
-              No listings match your search.
+              {emptyMessage}
             </div>
           ) : (
             <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{children}</div>
@@ -108,7 +110,7 @@ export function ListingsShell({
 
 type ListingItemCardProps = {
   href: string;
-  image: string;
+  image: string | null;
   title: string;
   badge: string;
   meta: string;
@@ -124,13 +126,21 @@ export function ListingItemCard({ href, image, title, badge, meta, rating, revie
       className="group flex h-full flex-col overflow-hidden rounded-[1.75rem] border border-[#dfe8f4] bg-white shadow-[0_16px_42px_rgba(0,26,67,0.06)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_62px_rgba(0,26,67,0.12)]"
     >
       <div className="relative h-48 w-full overflow-hidden bg-[#f0f3f7]">
-        <Image
-          src={image}
-          alt={title}
-          fill
-          sizes="(min-width: 1280px) 25vw, (min-width: 640px) 50vw, 100vw"
-          className="object-cover transition duration-500 group-hover:scale-105"
-        />
+        {image ? (
+          <Image
+            src={image}
+            alt={title}
+            fill
+            // Photos uploaded to the backend come from another origin and are already sized.
+            unoptimized={image.startsWith('http')}
+            sizes="(min-width: 1280px) 25vw, (min-width: 640px) 50vw, 100vw"
+            className="object-cover transition duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center bg-[#e4eaf4] text-6xl font-black text-[#001a43]/40" aria-hidden="true">
+            {title.charAt(0).toUpperCase()}
+          </div>
+        )}
         <div className="absolute inset-0 bg-gradient-to-t from-[#001a43]/40 to-transparent" />
         <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-[#001a43] shadow-sm">
           {badge}

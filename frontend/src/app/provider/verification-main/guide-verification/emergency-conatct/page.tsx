@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { isGuideStepComplete, useDraftField, useGuideDraft } from '@/lib/guide-draft';
 
 import GuideVerificationShell from '@/components/provider/guide/guide-verification-shell';
 
@@ -27,9 +27,10 @@ const inputClass =
 const labelClass = 'mb-2 block text-[11px] font-bold uppercase tracking-[0.2em] text-[#6c7387]';
 
 export default function GuideEmergencyContactPage() {
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [relationship, setRelationship] = useState('');
+  const [draft] = useGuideDraft();
+  const [name, setName] = useDraftField('emergencyName');
+  const [phone, setPhone] = useDraftField('emergencyPhone');
+  const [relationship, setRelationship] = useDraftField('emergencyRelationship');
 
   return (
     <GuideVerificationShell
@@ -41,6 +42,7 @@ export default function GuideEmergencyContactPage() {
       stepTitle="Emergency Contact"
       onBackHref="/provider/verification-main/guide-verification/guide-vehicle"
       onNextHref="/provider/verification-main/guide-verification/guide-bank-details"
+      nextDisabled={!isGuideStepComplete('emergency-conatct', draft)}
     >
       <div className="space-y-5">
         <div>

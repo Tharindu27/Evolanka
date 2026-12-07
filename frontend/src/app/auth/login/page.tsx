@@ -15,13 +15,19 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Send travelers back to the page that asked them to sign in, e.g. a guide they were booking.
+  const goAfterLogin = () => {
+    const next = new URLSearchParams(window.location.search).get('next');
+    router.push(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+  };
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
     setSubmitting(true);
     try {
       await loginTourist({ email: email.trim(), password });
-      router.push('/');
+      goAfterLogin();
     } catch (err) {
       setError(getErrorMessage(err));
       setSubmitting(false);
@@ -57,7 +63,7 @@ export default function LoginPage() {
             <SocialAuthButtons
               buttonClassName="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-60"
               iconClassName="h-5 w-5 object-contain"
-              onSuccess={() => router.push('/')}
+              onSuccess={goAfterLogin}
               onError={setError}
             />
           </div>

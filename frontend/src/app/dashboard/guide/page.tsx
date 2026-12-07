@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
-import GuideProviderDashboard from '../../../components/dashboards/guide-provider-dashboard';
+import GuideDashboardLoader from '../../../components/dashboards/guide-dashboard-loader';
 
 export const metadata: Metadata = {
   title: 'Guide Provider Dashboard | EVOLANKA',
-  description: 'Preview the EVOLANKA tour guide provider dashboard.',
+  description: 'Manage your EVOLANKA tour guide profile.',
 };
 
 export default function GuideProviderDashboardPage() {
-  return <GuideProviderDashboard />;
+  return <GuideDashboardLoader />;
 }

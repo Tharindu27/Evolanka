@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 
 import { rentalProviders } from '@/data/rentals';
+import { feedPosts } from '@/data/social-feed-data';
+import { fetchPublicTourGuides } from '@/lib/guides-api';
 import type { FeedPost } from '@/data/social-feed-data';
 import { tourGuides } from '@/data/tour-guides';
 import { fetchPlaces, type Place } from '@/lib/places';
@@ -30,21 +32,32 @@ const travelTips = [
 
 type FeaturedProvider = { id: string; name: string; type: string; rating: number; image?: string; href: string };
 
-function getFeaturedProviders(): FeaturedProvider[] {
-  const rentals = ['lanka-wheels', 'hill-country-expeditions'].flatMap((id) => {
+function getFeaturedRentals(): FeaturedProvider[] {
+  return ['lanka-wheels', 'hill-country-expeditions'].flatMap((id) => {
     const item = rentalProviders.find((provider) => provider.id === id);
     return item ? [{ id: item.id, name: item.name, type: 'Rental Vehicle', rating: item.rating, image: item.image, href: `/rentals/${item.id}` }] : [];
   });
-  const guide = tourGuides.find((item) => item.id === 'kasun-wijesinghe');
-  const guides = guide
-    ? [{ id: guide.id, name: guide.name, type: 'Tour Guide', rating: guide.rating, image: guide.image, href: `/tour-guides/${guide.id}` }]
-    : [];
-  return [...guides, ...rentals];
 }
 
 export default function FeedRightSidebar({ posts }: { posts: FeedPost[] }) {
   const [places, setPlaces] = useState<Place[]>([]);
+  const [guideProviders, setGuideProviders] = useState<FeaturedProvider[]>([]);
 
+  useEffect(() => {
+    let active = true;
+    fetchPublicTourGuides()
+      .then((guides) => {
+        if (!active || guides.length === 0) return;
+        const guide = guides[0];
+        setGuideProviders([{ id: `guide-${guide.id}`, name: guide.name, type: 'Tour Guide', rating: guide.rating, image: guide.photoUrl ?? undefined, href: `/tour-guides/${guide.id}` }]);
+      })
+      .catch(() => {
+        // The featured list simply omits guides when they can't be loaded.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   useEffect(() => {
     let active = true;
     fetchPlaces()
@@ -78,7 +91,7 @@ export default function FeedRightSidebar({ posts }: { posts: FeedPost[] }) {
     return match ? `/locations/place/${match.id}` : '/locations';
   };
 
-  const featured = useMemo(getFeaturedProviders, []);
+  const featured = useMemo(() => [...guideProviders, ...getFeaturedRentals()], [guideProviders]);
 
   return (
     <aside className="hidden lg:sticky lg:top-24 lg:block lg:max-h-[calc(100vh-7rem)] lg:space-y-5 lg:self-start lg:overflow-y-auto lg:pl-1 [scrollbar-width:none]">

@@ -19,13 +19,13 @@ export class AdminAuthGuard implements CanActivate {
   }
 }
 
-// Locations are moderated by Super Admins and Content Moderators only.
+// Locations and tour guide applications are moderated by Super Admins and Content Moderators only.
 @Injectable()
 export class ContentModeratorGuard implements CanActivate {
   canActivate(context: ExecutionContext) {
     const { admin } = context.switchToHttp().getRequest<AdminRequest>();
     if (admin?.role !== AdminRole.SUPER_ADMIN && admin?.role !== AdminRole.CONTENT_MODERATOR) {
-      throw new ForbiddenException('Only Super Admins and Content Moderators can manage locations');
+      throw new ForbiddenException('Only Super Admins and Content Moderators can manage locations and tour guides');
     }
     return true;
   }

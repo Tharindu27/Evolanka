@@ -29,6 +29,11 @@ model Tourist {
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
   locations      Location[]
+  posts          Post[]
+  guideBookings  GuideBooking[]
+  guideReviews   GuideReview[]
+  rentalBookings RentalBooking[]
+  rentalReviews  RentalReview[]
 
   // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
   accountStatus       AccountStatus @default(ACTIVE)
@@ -58,6 +63,9 @@ model Provider {
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
   locations      Location[]
+  posts          Post[]
+  tourGuide      TourGuide?
+  rentalService  RentalService?
 
   // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
   accountStatus       AccountStatus @default(ACTIVE)
@@ -174,6 +182,366 @@ model LocationPhoto {
   @@index([locationId])
 }
 
+enum TourGuideStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+// One tour guide application and public profile per provider account.
+model TourGuide {
+  tourGuideId     Int             @id @default(autoincrement())
+  providerId      Int             @unique
+  reference       String          @unique
+  status          TourGuideStatus @default(PENDING)
+  rejectionReason String?
+  reviewedAt      DateTime?
+
+  // Guide type
+  guideTypes   String[]
+  accountTypes String[]
+  expertise    String[]
+
+  // Profile
+  fullName    String
+  idNumber    String
+  dateOfBirth DateTime?
+  nationality String?
+  address     String?
+
+  // Contact
+  mobile   String
+  email    String
+  district String
+
+  // Registration
+  sltdaRegistered  Boolean @default(false)
+  licenseNumber    String?
+  guideNo          String?
+  issuingAuthority String?
+
+  // Qualifications
+  tbRegNo         String?
+  yearsExperience Int
+  guideLevels     String[]
+  languages       String[]
+  skills          String[]
+
+  // Services
+  tourTypes            String[]
+  regions              String[]
+  customToursAvailable Boolean  @default(false)
+
+  // Pricing and availability
+  availability       String[]
+  advanceBookingDays Int
+  cancellationPolicy String
+  pricePerDay        Int?
+
+  // Vehicle
+  providesVehicle  Boolean @default(false)
+  vehicleType      String?
+  vehicleCapacity  Int?
+  driverIncluded   Boolean @default(false)
+  fuelIncluded     Boolean @default(false)
+  vehicleModel     String?
+  vehicleDetails   String?
+  vehicleAvailable Boolean @default(true)
+
+  // Emergency contact
+  emergencyName         String
+  emergencyPhone        String
+  emergencyRelationship String?
+
+  // Bank details, only ever shown to admins and (masked) to the guide
+  bankName      String
+  bankBranch    String
+  accountHolder String
+  accountNumber String
+  accountType   String
+
+  agreementsAcceptedAt DateTime
+
+  // Public profile, editable from the guide dashboard
+  headline      String?
+  bio           String?
+  primaryRegion String?
+
+  submittedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  provider     Provider            @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+  documents    TourGuideDocument[]
+  bookings     GuideBooking[]
+  blockedDates GuideBlockedDate[]
+  reviews      GuideReview[]
+
+  @@index([status])
+}
+
+enum GuideBookingStatus {
+  PENDING
+  CONFIRMED
+  DECLINED
+  CANCELLED
+  COMPLETED
+}
+
+// Dates are stored as YYYY-MM-DD strings so a booking day never shifts with time zones.
+model GuideBooking {
+  bookingId   Int                @id @default(autoincrement())
+  reference   String             @unique
+  tourGuideId Int
+  touristId   Int
+  startDate   String
+  endDate     String
+  days        Int
+  guests      Int
+  totalAmount Int?
+  notes       String?
+  status      GuideBookingStatus @default(PENDING)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  tourGuide TourGuide    @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
+  tourist   Tourist      @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  review    GuideReview?
+
+  @@index([tourGuideId, status])
+  @@index([touristId])
+}
+
+model GuideBlockedDate {
+  tourGuideId Int
+  date        String
+
+  tourGuide TourGuide @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
+
+  @@id([tourGuideId, date])
+}
+
+model GuideReview {
+  reviewId    Int       @id @default(autoincrement())
+  bookingId   Int       @unique
+  tourGuideId Int
+  touristId   Int
+  rating      Int
+  comment     String
+  reply       String?
+  repliedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  booking   GuideBooking @relation(fields: [bookingId], references: [bookingId], onDelete: Cascade)
+  tourGuide TourGuide    @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
+  tourist   Tourist      @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+
+  @@index([tourGuideId])
+}
+
+model TourGuideDocument {
+  documentId   Int      @id @default(autoincrement())
+  tourGuideId  Int
+  // photo, id or license
+  type         String
+  originalName String
+  mimeType     String
+  size         Int
+  // Relative to the uploads folder; only the profile photo is stored in the publicly served part.
+  storagePath  String
+  uploadedAt   DateTime @default(now())
+
+  tourGuide TourGuide @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
+
+  @@unique([tourGuideId, type])
+}
+
+enum RentalServiceStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+// One rental/transport partner application and public profile per provider account.
+model RentalService {
+  rentalId        Int                 @id @default(autoincrement())
+  providerId      Int                 @unique
+  reference       String              @unique
+  status          RentalServiceStatus @default(PENDING)
+  rejectionReason String?
+  reviewedAt      DateTime?
+
+  // Personal details
+  fullName String
+  nicOrBr  String?
+  email    String
+  mobile   String
+  whatsapp String?
+
+  // Company details
+  companyName     String
+  directorDetails String?
+  companyAddress  String?
+
+  // Address & location
+  address  String
+  province String
+  district String
+  city     String
+
+  // Emergency contact
+  emergencyName  String?
+  emergencyPhone String?
+
+  // Bank details, only ever shown to the owner (masked) and admins
+  bankName      String?
+  bankBranch    String?
+  accountHolder String?
+  accountNumber String?
+
+  // SLTDA registration
+  sltdaRegNumber String?
+
+  submittedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  provider  Provider                @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+  documents RentalServiceDocument[]
+  vehicles  RentalVehicle[]
+  bookings  RentalBooking[]
+  reviews   RentalReview[]
+
+  @@index([status])
+}
+
+enum RentalVehicleStatus {
+  AVAILABLE
+  ON_RENT
+  MAINTENANCE
+}
+
+// A single vehicle in a rental partner's fleet, managed from their dashboard.
+model RentalVehicle {
+  vehicleId    Int                 @id @default(autoincrement())
+  rentalId     Int
+  name         String
+  category     String
+  dailyRate    Int
+  seats        Int
+  transmission String
+  fuel         String
+  plate        String
+  location     String?
+  imageUrl     String?
+  status       RentalVehicleStatus @default(AVAILABLE)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  rentalService RentalService   @relation(fields: [rentalId], references: [rentalId], onDelete: Cascade)
+  bookings      RentalBooking[]
+
+  @@index([rentalId])
+}
+
+enum RentalBookingStatus {
+  PENDING
+  CONFIRMED
+  DECLINED
+  CANCELLED
+  COMPLETED
+}
+
+// Dates are stored as YYYY-MM-DD strings so a booking day never shifts with time zones.
+model RentalBooking {
+  bookingId      Int                 @id @default(autoincrement())
+  reference      String              @unique
+  rentalId       Int
+  vehicleId      Int
+  touristId      Int
+  startDate      String
+  endDate        String
+  days           Int
+  pickupLocation String?
+  totalAmount    Int?
+  notes          String?
+  status         RentalBookingStatus @default(PENDING)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  rentalService RentalService @relation(fields: [rentalId], references: [rentalId], onDelete: Cascade)
+  vehicle       RentalVehicle @relation(fields: [vehicleId], references: [vehicleId], onDelete: Cascade)
+  tourist       Tourist       @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  review        RentalReview?
+
+  @@index([rentalId, status])
+  @@index([vehicleId, status])
+  @@index([touristId])
+}
+
+model RentalReview {
+  reviewId  Int       @id @default(autoincrement())
+  bookingId Int       @unique
+  rentalId  Int
+  touristId Int
+  rating    Int
+  comment   String
+  reply     String?
+  repliedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  booking       RentalBooking @relation(fields: [bookingId], references: [bookingId], onDelete: Cascade)
+  rentalService RentalService @relation(fields: [rentalId], references: [rentalId], onDelete: Cascade)
+  tourist       Tourist       @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+
+  @@index([rentalId])
+}
+
+model RentalServiceDocument {
+  documentId   Int      @id @default(autoincrement())
+  rentalId     Int
+  // logo or registration
+  type         String
+  originalName String
+  mimeType     String
+  size         Int
+  // Relative to the uploads folder; only the logo is stored in the publicly served part.
+  storagePath  String
+  uploadedAt   DateTime @default(now())
+
+  rentalService RentalService @relation(fields: [rentalId], references: [rentalId], onDelete: Cascade)
+
+  @@unique([rentalId, type])
+}
+
+enum PostVisibility {
+  PUBLIC
+  MEMBERS
+  PRIVATE
+}
+
+enum PostAuthor {
+  TOURIST
+  PROVIDER
+}
+
+model Post {
+  postId      Int            @id @default(autoincrement())
+  authorType  PostAuthor
+  touristId   Int?
+  providerId  Int?
+  caption     String         @default("")
+  location    String         @default("")
+  tags        String[]
+  serviceType String?
+  serviceName String?
+  visibility  PostVisibility @default(PUBLIC)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  tourist  Tourist?    @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  provider Provider?   @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+  media    PostMedia[]
 enum AccountType {
   TOURIST
   PROVIDER

@@ -1,5 +1,6 @@
 'use client';
 
+import { isGuideStepComplete, useDraftField, useGuideDraft } from '@/lib/guide-draft';
 import { useState } from 'react';
 
 import GuideVerificationShell from '@/components/provider/guide/guide-verification-shell';
@@ -73,13 +74,15 @@ const toggleItem = (list: string[], item: string) =>
   list.includes(item) ? list.filter((value) => value !== item) : [...list, item];
 
 export default function GuideQualificationPage() {
-  const [regNo, setRegNo] = useState('');
-  const [experience, setExperience] = useState('');
-  const [selectedLevels, setSelectedLevels] = useState<string[]>([]);
-  const [selectedLanguages, setSelectedLanguages] = useState<string[]>([]);
-  const [skills, setSkills] = useState<string[]>(defaultSkills);
-  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [draft] = useGuideDraft();
+  const [regNo, setRegNo] = useDraftField('tbRegNo');
+  const [experience, setExperience] = useDraftField('yearsExperience');
+  const [selectedLevels, setSelectedLevels] = useDraftField('guideLevels');
+  const [selectedLanguages, setSelectedLanguages] = useDraftField('languages');
+  const [storedSkills, setSkills] = useDraftField('skillOptions');
+  const [selectedSkills, setSelectedSkills] = useDraftField('skills');
   const [customSkill, setCustomSkill] = useState('');
+  const skills = storedSkills ?? defaultSkills;
 
   const addCustomSkill = () => {
     const value = customSkill.trim();
@@ -89,14 +92,14 @@ export default function GuideQualificationPage() {
     if (existing) {
       setSelectedSkills((prev) => (prev.includes(existing) ? prev : [...prev, existing]));
     } else {
-      setSkills((prev) => [...prev, value]);
+      setSkills([...skills, value]);
       setSelectedSkills((prev) => [...prev, value]);
     }
     setCustomSkill('');
   };
 
   const removeSkill = (skill: string) => {
-    setSkills((prev) => prev.filter((item) => item !== skill));
+    setSkills(skills.filter((item) => item !== skill));
     setSelectedSkills((prev) => prev.filter((item) => item !== skill));
   };
 
@@ -110,6 +113,7 @@ export default function GuideQualificationPage() {
       stepTitle="Qualifications"
       onBackHref="/provider/verification-main/guide-verification/guide-registration"
       onNextHref="/provider/verification-main/guide-verification/guide-services"
+      nextDisabled={!isGuideStepComplete('guide-qualification', draft)}
     >
       <div className="space-y-7">
         <div className="grid gap-5 md:grid-cols-2">

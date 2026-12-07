@@ -604,6 +604,44 @@ body {
   cursor: not-allowed;
 }
 
+.tour-guide-calendar-day.is-booked:disabled {
+  background: #fdecec;
+  color: #b3443f;
+  text-decoration: line-through;
+}
+
+.tour-guide-calendar-day.is-in-range:not(:disabled) {
+  background: #dfe8fb;
+}
+
+.guide-booking-error {
+  border-radius: 0.75rem;
+  background: #fdecec;
+  color: #8f2a26;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 0.625rem 0.75rem;
+}
+
+.guide-booking-legend {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  color: #78839a;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.guide-booking-legend i {
+  display: inline-block;
+  height: 0.625rem;
+  width: 0.625rem;
+  margin-right: 0.3rem;
+  border-radius: 9999px;
+  background: #fdecec;
+  border: 1px solid #b3443f;
+}
+
 .tour-guide-calendar-day[aria-pressed="true"] {
   background: #001a43;
   color: #ffffff;
@@ -932,6 +970,67 @@ body {
 
 .rental-provider-badge-new {
   background: #003d9b;
+}
+
+.rental-provider-real-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 1rem 1.4rem 0;
+  padding: 0.85rem 1.1rem;
+  border-radius: 0.85rem;
+  border: 1px solid #e3e8f4;
+  background: #fff;
+  box-shadow: 0 6px 22px rgba(0, 26, 67, 0.07);
+}
+
+.rental-provider-real-banner p {
+  margin: 0.2rem 0 0;
+  color: #475569;
+  font-size: 0.85rem;
+}
+
+.rental-provider-real-banner strong {
+  color: #001a43;
+  font-size: 0.95rem;
+}
+
+.rental-provider-real-banner a {
+  color: #b08d1f;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.rental-provider-real-banner-error {
+  border-color: #f3c6c6;
+  background: #fdf2f2;
+}
+
+.rental-provider-real-banner-status {
+  display: inline-block;
+  margin-left: 0.6rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.rental-provider-real-banner-status.status-active {
+  background: #e3f6e9;
+  color: #1a7a40;
+}
+
+.rental-provider-real-banner-status.status-pending {
+  background: #fdf3da;
+  color: #8a6a0a;
+}
+
+.rental-provider-real-banner-status.status-rejected,
+.rental-provider-real-banner-status.status-suspended {
+  background: #fdeaea;
+  color: #b42318;
 }
 
 .rental-provider-content {

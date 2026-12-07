@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { isGuideStepComplete, useDraftField, useGuideDraft } from '@/lib/guide-draft';
 
 import GuideVerificationShell from '@/components/provider/guide/guide-verification-shell';
 
@@ -25,10 +25,11 @@ const inputClass =
 const labelClass = 'mb-2 block text-[11px] font-bold uppercase tracking-[0.2em] text-[#6c7387]';
 
 export default function GuideRegistrationPage() {
-  const [isRegistered, setIsRegistered] = useState(false);
-  const [licenseNumber, setLicenseNumber] = useState('');
-  const [guideNo, setGuideNo] = useState('');
-  const [issuingAuthority, setIssuingAuthority] = useState('');
+  const [draft] = useGuideDraft();
+  const [isRegistered, setIsRegistered] = useDraftField('sltdaRegistered');
+  const [licenseNumber, setLicenseNumber] = useDraftField('licenseNumber');
+  const [guideNo, setGuideNo] = useDraftField('guideNo');
+  const [issuingAuthority, setIssuingAuthority] = useDraftField('issuingAuthority');
 
   return (
     <GuideVerificationShell
@@ -40,6 +41,7 @@ export default function GuideRegistrationPage() {
       stepTitle="Registration"
       onBackHref="/provider/verification-main/guide-verification/guide-contact"
       onNextHref="/provider/verification-main/guide-verification/guide-qualification"
+      nextDisabled={!isGuideStepComplete('guide-registration', draft)}
     >
       <div className="space-y-5">
         <p className="text-sm text-[#4e5568]">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useDraftField } from '@/lib/guide-draft';
 
 import GuideVerificationShell from '@/components/provider/guide/guide-verification-shell';
 
@@ -43,9 +43,9 @@ const agreements = [
 ];
 
 export default function GuideAgreementPage() {
-  const [accepted, setAccepted] = useState<string[]>([]);
+  const [accepted, setAccepted] = useDraftField('agreements');
 
-  const allAccepted = accepted.length === agreements.length;
+  const allAccepted = agreements.every((agreement) => accepted.includes(agreement.id));
 
   const toggleAgreement = (id: string) => {
     setAccepted((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));

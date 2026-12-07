@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { isGuideStepComplete, useDraftField, useGuideDraft } from '@/lib/guide-draft';
 
 import GuideVerificationShell from '@/components/provider/guide/guide-verification-shell';
 
@@ -63,11 +63,12 @@ function ToggleRow({ label, checked, onChange }: ToggleRowProps) {
 }
 
 export default function GuideVehiclePage() {
-  const [providesVehicle, setProvidesVehicle] = useState(false);
-  const [vehicleType, setVehicleType] = useState('');
-  const [capacity, setCapacity] = useState('');
-  const [driverIncluded, setDriverIncluded] = useState(false);
-  const [fuelIncluded, setFuelIncluded] = useState(false);
+  const [draft] = useGuideDraft();
+  const [providesVehicle, setProvidesVehicle] = useDraftField('providesVehicle');
+  const [vehicleType, setVehicleType] = useDraftField('vehicleType');
+  const [capacity, setCapacity] = useDraftField('vehicleCapacity');
+  const [driverIncluded, setDriverIncluded] = useDraftField('driverIncluded');
+  const [fuelIncluded, setFuelIncluded] = useDraftField('fuelIncluded');
 
   return (
     <GuideVerificationShell
@@ -79,6 +80,7 @@ export default function GuideVehiclePage() {
       stepTitle="Vehicle"
       onBackHref="/provider/verification-main/guide-verification/guide-pricing"
       onNextHref="/provider/verification-main/guide-verification/emergency-conatct"
+      nextDisabled={!isGuideStepComplete('guide-vehicle', draft)}
     >
       <div className="space-y-5">
         <ToggleRow label="I provide a vehicle for tours" checked={providesVehicle} onChange={setProvidesVehicle} />
