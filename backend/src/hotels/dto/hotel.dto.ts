@@ -400,6 +400,115 @@ export class ReplyHotelReviewDto {
   reply: string;
 }
 
+export class UpdateHotelSettingsDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(160)
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  propertyType?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(5)
+  starRating?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(3000)
+  description?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  highlights?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  addressLine1?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  addressLine2?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  city?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  district?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  province?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  postalCode?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[+\d][\d\s-]{6,19}$/, { message: 'Enter a valid phone number' })
+  ownerPhone?: string;
+
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(160)
+  ownerEmail?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  checkInTime?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  checkOutTime?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  refundPolicyId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  accountHolder?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  bankName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  branchName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  accountNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  swiftCode?: string;
+}
+
 export const HOTEL_ROOM_STATUSES = ['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'] as const;
 export type HotelRoomStatusType = (typeof HOTEL_ROOM_STATUSES)[number];
 

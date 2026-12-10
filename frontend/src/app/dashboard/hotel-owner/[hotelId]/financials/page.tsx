@@ -6,5 +6,5 @@ interface FinancialsPageProps {
 
 export default async function HotelOwnerFinancialsPage({ params }: FinancialsPageProps) {
   const { hotelId } = await params;
-  return <FinancialsManager />;
+  return <FinancialsManager hotelId={hotelId} />;
 }

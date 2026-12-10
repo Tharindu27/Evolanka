@@ -594,6 +594,57 @@ export async function replyToHotelReview(hotelId: number, reviewId: number, repl
   return data;
 }
 
+export type HotelFinancialsResponse = {
+  hotelId: number;
+  hotelName: string;
+  summary: {
+    grossRevenueLkr: number;
+    commissionRatePercent: number;
+    platformCommissionLkr: number;
+    netRevenueLkr: number;
+    paidNetLkr: number;
+    pendingNetLkr: number;
+    billableBookingsCount: number;
+  };
+  bankAccount: {
+    bankTransfer: boolean;
+    bankName: string | null;
+    branchName: string | null;
+    accountHolder: string | null;
+    accountNumberMasked: string | null;
+    swiftCode: string | null;
+  };
+  monthlyBreakdown: { month: string; grossLkr: number; netLkr: number; bookings: number }[];
+  transactions: {
+    bookingId: number;
+    reference: string;
+    guestName: string;
+    roomName: string;
+    checkIn: string;
+    checkOut: string;
+    grossAmountLkr: number;
+    commissionLkr: number;
+    netPayoutLkr: number;
+    status: string;
+    paymentStatus: 'PAID' | 'PARTIAL' | 'PAY_AT_PROPERTY';
+    createdAt: string;
+  }[];
+};
+
+export async function fetchHotelFinancials(hotelId: number): Promise<HotelFinancialsResponse> {
+  const { data } = await api.get<HotelFinancialsResponse>(`/hotels/me/${hotelId}/financials`, {
+    headers: authHeaders(),
+  });
+  return data;
+}
+
+export async function updateHotelSettings(hotelId: number, payload: Record<string, unknown>) {
+  const { data } = await api.patch(`/hotels/me/${hotelId}/settings`, payload, {
+    headers: authHeaders(),
+  });
+  return data;
+}
+
 export async function fetchPublicHotels(params?: {
   district?: string;
   category?: string;

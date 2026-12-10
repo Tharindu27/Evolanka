@@ -17,6 +17,7 @@ import {
   UpdateHotelFacilityDto,
   UpdateHotelPackageDto,
   UpdateHotelRoomDto,
+  UpdateHotelSettingsDto,
   type HotelRoomStatusType,
 } from './dto/hotel.dto';
 
@@ -949,6 +950,122 @@ export class HotelsService {
       },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async getFinancials(providerId: number, hotelId: number) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      include: {
+        bookings: {
+          include: { room: { select: { name: true, roomType: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const commissionRatePercent = 12;
+    const billableStatuses = new Set(['CONFIRMED', 'CHECKED_IN', 'COMPLETED']);
+    const billable = hotel.bookings.filter((b) => billableStatuses.has(b.status));
+
+    const grossRevenueLkr = billable.reduce((s, b) => s + b.totalAmount, 0);
+    const platformCommissionLkr = Math.round(grossRevenueLkr * (commissionRatePercent / 100));
+    const netRevenueLkr = grossRevenueLkr - platformCommissionLkr;
+
+    const paidGross = billable
+      .filter((b) => b.paymentStatus === 'PAID')
+      .reduce((s, b) => s + b.totalAmount, 0);
+    const paidNetLkr = Math.round(paidGross * (1 - commissionRatePercent / 100));
+    const pendingNetLkr = Math.max(0, netRevenueLkr - paidNetLkr);
+
+    const monthMap = new Map<string, { month: string; grossLkr: number; netLkr: number; bookings: number }>();
+    for (const b of billable) {
+      const month = b.createdAt.toISOString().slice(0, 7);
+      const entry = monthMap.get(month) ?? { month, grossLkr: 0, netLkr: 0, bookings: 0 };
+      entry.grossLkr += b.totalAmount;
+      entry.netLkr += Math.round(b.totalAmount * (1 - commissionRatePercent / 100));
+      entry.bookings += 1;
+      monthMap.set(month, entry);
+    }
+
+    return {
+      hotelId: hotel.hotelId,
+      hotelName: hotel.name,
+      summary: {
+        grossRevenueLkr,
+        commissionRatePercent,
+        platformCommissionLkr,
+        netRevenueLkr,
+        paidNetLkr,
+        pendingNetLkr,
+        billableBookingsCount: billable.length,
+      },
+      bankAccount: {
+        bankTransfer: hotel.bankTransfer,
+        bankName: hotel.bankName,
+        branchName: hotel.branchName,
+        accountHolder: hotel.accountHolder,
+        accountNumberMasked: maskAccount(hotel.accountNumber),
+        swiftCode: hotel.swiftCode,
+      },
+      monthlyBreakdown: Array.from(monthMap.values()).sort((a, b) => a.month.localeCompare(b.month)),
+      transactions: billable.map((b) => {
+        const commission = Math.round(b.totalAmount * (commissionRatePercent / 100));
+        return {
+          bookingId: b.bookingId,
+          reference: b.reference,
+          guestName: b.guestName,
+          roomName: b.room.name,
+          checkIn: b.checkIn,
+          checkOut: b.checkOut,
+          grossAmountLkr: b.totalAmount,
+          commissionLkr: commission,
+          netPayoutLkr: b.totalAmount - commission,
+          status: b.status,
+          paymentStatus: b.paymentStatus,
+          createdAt: b.createdAt,
+        };
+      }),
+    };
+  }
+
+  async updateSettings(providerId: number, hotelId: number, dto: UpdateHotelSettingsDto) {
+    const hotel = await this.prisma.hotel.findFirst({
+      where: { hotelId, providerId },
+      select: { hotelId: true },
+    });
+    if (!hotel) throw new NotFoundException('Hotel not found');
+
+    const updated = await this.prisma.hotel.update({
+      where: { hotelId },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.propertyType !== undefined ? { propertyType: clean(dto.propertyType) } : {}),
+        ...(dto.starRating !== undefined ? { starRating: dto.starRating > 0 ? dto.starRating : null } : {}),
+        ...(dto.description !== undefined ? { description: clean(dto.description) } : {}),
+        ...(dto.highlights !== undefined ? { highlights: dto.highlights } : {}),
+        ...(dto.addressLine1 !== undefined ? { addressLine1: dto.addressLine1.trim() } : {}),
+        ...(dto.addressLine2 !== undefined ? { addressLine2: clean(dto.addressLine2) } : {}),
+        ...(dto.city !== undefined ? { city: dto.city.trim() } : {}),
+        ...(dto.district !== undefined ? { district: dto.district.trim() } : {}),
+        ...(dto.province !== undefined ? { province: dto.province.trim() } : {}),
+        ...(dto.postalCode !== undefined ? { postalCode: clean(dto.postalCode) } : {}),
+        ...(dto.ownerPhone !== undefined ? { ownerPhone: dto.ownerPhone.trim() } : {}),
+        ...(dto.ownerEmail !== undefined ? { ownerEmail: clean(dto.ownerEmail) } : {}),
+        ...(dto.checkInTime !== undefined ? { checkInTime: dto.checkInTime.trim() } : {}),
+        ...(dto.checkOutTime !== undefined ? { checkOutTime: dto.checkOutTime.trim() } : {}),
+        ...(dto.refundPolicyId !== undefined ? { refundPolicyId: dto.refundPolicyId.trim() } : {}),
+        ...(dto.accountHolder !== undefined ? { accountHolder: clean(dto.accountHolder) } : {}),
+        ...(dto.bankName !== undefined ? { bankName: clean(dto.bankName) } : {}),
+        ...(dto.branchName !== undefined ? { branchName: clean(dto.branchName) } : {}),
+        ...(dto.accountNumber !== undefined && !dto.accountNumber.includes('*')
+          ? { accountNumber: clean(dto.accountNumber) }
+          : {}),
+        ...(dto.swiftCode !== undefined ? { swiftCode: clean(dto.swiftCode) } : {}),
+      },
+    });
+
+    return this.toOwnerView(updated);
   }
 
   async listPublic(filters?: { district?: string; category?: string; search?: string }) {

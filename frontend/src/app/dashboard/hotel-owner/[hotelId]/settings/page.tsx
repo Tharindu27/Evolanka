@@ -6,5 +6,5 @@ interface SettingsPageProps {
 
 export default async function HotelOwnerSettingsPage({ params }: SettingsPageProps) {
   const { hotelId } = await params;
-  return <PropertySettingsManager />;
+  return <PropertySettingsManager hotelId={hotelId} />;
 }

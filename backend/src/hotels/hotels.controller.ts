@@ -29,6 +29,7 @@ import {
   UpdateHotelPackageDto,
   UpdateHotelRoomDto,
   UpdateHotelRoomStatusDto,
+  UpdateHotelSettingsDto,
 } from './dto/hotel.dto';
 import { hotelPhotos } from './hotel-files';
 import { HotelsService } from './hotels.service';
@@ -228,6 +229,20 @@ export class HotelsController {
     @Body() dto: ReplyHotelReviewDto,
   ) {
     return this.hotels.replyToReview(providerId(req), hotelId, reviewId, dto.reply);
+  }
+
+  @Get('me/:hotelId/financials')
+  financials(@Req() req: AuthRequest, @Param('hotelId', ParseIntPipe) hotelId: number) {
+    return this.hotels.getFinancials(providerId(req), hotelId);
+  }
+
+  @Patch('me/:hotelId/settings')
+  updateSettings(
+    @Req() req: AuthRequest,
+    @Param('hotelId', ParseIntPipe) hotelId: number,
+    @Body() dto: UpdateHotelSettingsDto,
+  ) {
+    return this.hotels.updateSettings(providerId(req), hotelId, dto);
   }
 }
 
