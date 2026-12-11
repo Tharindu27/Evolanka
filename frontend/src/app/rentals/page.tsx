@@ -10,9 +10,9 @@ export const metadata: Metadata = {
 
 export default function RentalsPage() {
   return (
-    <div className="min-h-screen bg-[#f8fbff] text-[#001a43]">
+    <div className="flex min-h-screen flex-col justify-between bg-[#f8fbff] text-[#001a43]">
       <Navbar />
-      <main>
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pb-20 pt-28 sm:px-6 md:px-12">
         <RentalDirectory />
       </main>
       <Footer />
