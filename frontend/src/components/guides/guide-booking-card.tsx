@@ -1,10 +1,10 @@
 'use client';
 
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
-import { AUTH_CHANGE_EVENT, getErrorMessage, getToken } from '@/lib/api';
-import { bookTourGuide, fetchGuideUnavailableDates, guideWorksOn, type TouristGuideBooking } from '@/lib/guides-api';
+import { AUTH_CHANGE_EVENT, getToken } from '@/lib/api';
+import { fetchGuideUnavailableDates, guideWorksOn } from '@/lib/guides-api';
 
 type GuideBookingCardProps = {
   guideId: number;
@@ -31,6 +31,7 @@ function formatDate(date: Date) {
 }
 
 export default function GuideBookingCard({ guideId, guideName, pricePerDay, availability, advanceBookingDays }: GuideBookingCardProps) {
+  const router = useRouter();
   const firstName = guideName.split(' ')[0];
   const [today] = useState(() => startOfDay(new Date()));
   const [visibleMonth, setVisibleMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
@@ -39,12 +40,8 @@ export default function GuideBookingCard({ guideId, guideName, pricePerDay, avai
   const [guests, setGuests] = useState(2);
   const [unavailable, setUnavailable] = useState<Set<string>>(new Set());
   const [signedIn, setSignedIn] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [confirmed, setConfirmed] = useState<TouristGuideBooking | null>(null);
 
   const earliest = addDays(today, advanceBookingDays);
-  const loginHref = `/auth/login?next=${encodeURIComponent(`/tour-guides/${guideId}`)}`;
 
   const loadUnavailable = useCallback(async () => {
     try {
@@ -67,15 +64,6 @@ export default function GuideBookingCard({ guideId, guideName, pricePerDay, avai
     };
   }, [loadUnavailable]);
 
-  useEffect(() => {
-    if (!confirmed) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setConfirmed(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [confirmed]);
-
   const dayState = (date: Date) => {
     if (date < earliest) return 'closed';
     if (unavailable.has(dateKey(date))) return 'booked';
@@ -96,35 +84,24 @@ export default function GuideBookingCard({ guideId, guideName, pricePerDay, avai
 
   const changeMonth = (offset: number) => setVisibleMonth(new Date(year, month + offset, 1));
 
-  async function submit() {
+  // Booking continues on the checkout pages: traveler details, then payment.
+  function submit() {
     if (!selectedDate) return;
+    const checkoutHref = `/tour-guides/${guideId}/checkout?start=${dateKey(selectedDate)}&days=${days}&guests=${guests}`;
     if (!signedIn) {
-      window.location.assign(loginHref);
+      router.push(`/auth/login?next=${encodeURIComponent(checkoutHref)}`);
       return;
     }
-    setError('');
-    setSubmitting(true);
-    try {
-      const booking = await bookTourGuide({ guideId, startDate: dateKey(selectedDate), days, guests });
-      setConfirmed(booking);
-      setSelectedDate(null);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setSubmitting(false);
-      void loadUnavailable();
-    }
+    router.push(checkoutHref);
   }
 
   const buttonLabel = !selectedDate
     ? 'Select a date to book'
     : rangeClash
       ? 'Some of these dates are unavailable'
-      : submitting
-        ? 'Sending request…'
-        : signedIn
-          ? `Book ${firstName} now`
-          : 'Sign in to book';
+      : signedIn
+        ? `Book ${firstName} now`
+        : 'Sign in to book';
 
   return (
     <>
@@ -189,7 +166,6 @@ export default function GuideBookingCard({ guideId, guideName, pricePerDay, avai
                       title={state === 'booked' ? 'Already booked' : undefined}
                       onClick={() => {
                         setSelectedDate(date);
-                        setError('');
                       }}
                     >
                       {index + 1}
@@ -229,12 +205,11 @@ export default function GuideBookingCard({ guideId, guideName, pricePerDay, avai
               {total !== null ? ` · Estimated total $${total}` : ' · Price agreed with the guide'}
             </p>
           ) : null}
-          {error ? <p className="guide-booking-error" role="alert">{error}</p> : null}
 
           <button
             type="button"
             className="btn-secondary w-full rounded-xl px-6 py-3.5 text-sm font-bold shadow-[0_10px_24px_rgba(176,141,31,0.3)] transition-transform active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={!selectedDate || Boolean(rangeClash) || submitting}
+            disabled={!selectedDate || Boolean(rangeClash)}
             onClick={submit}
           >
             {buttonLabel}
@@ -255,23 +230,6 @@ export default function GuideBookingCard({ guideId, guideName, pricePerDay, avai
       </div>
       </div>
 
-      {confirmed && (
-        <div className="guide-modal-backdrop" onClick={() => setConfirmed(null)} role="presentation">
-          <div className="guide-modal" role="dialog" aria-modal="true" aria-labelledby="booking-modal-title" onClick={(event) => event.stopPropagation()}>
-            <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-[#e6f6ee] text-4xl font-black text-[#006844]">✓</div>
-            <h3 id="booking-modal-title" className="text-2xl font-black text-[#001a43]">Booking requested!</h3>
-            <p className="mb-2 mt-3 leading-relaxed text-[#59637a]">
-              {firstName} has been notified of your request for {formatDate(new Date(`${confirmed.startDate}T00:00:00`))}
-              {confirmed.days > 1 ? ` (${confirmed.days} days)` : ''}. Those dates are now held for you while the guide confirms.
-            </p>
-            <p className="mb-7 text-sm font-bold text-[#001a43]">Reference {confirmed.reference}</p>
-            <button type="button" className="btn-primary w-full rounded-xl px-6 py-3.5 text-sm font-bold" onClick={() => setConfirmed(null)}>
-              Got it, thanks!
-            </button>
-            <Link href="/tour-guides" className="mt-3 block text-center text-sm font-bold text-[#003d9b] hover:underline">Browse more guides</Link>
-          </div>
-        </div>
-      )}
     </>
   );
 }

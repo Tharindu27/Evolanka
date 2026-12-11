@@ -21,6 +21,7 @@ import {
   type VehicleStatus,
 } from '@/lib/rentals-api';
 import { useMyRentalService } from '@/lib/use-my-rental';
+import ProviderPortalShell from './provider-portal-shell';
 
 type DashboardSection = 'overview' | 'fleet' | 'operations' | 'financials' | 'risk' | 'settings';
 type IconName =
@@ -212,24 +213,6 @@ function bookingStatusClass(status: RentalBookingStatus) {
   return 'pending';
 }
 
-function IconButton({
-  icon,
-  label,
-  onClick,
-  expanded,
-}: {
-  icon: IconName;
-  label: string;
-  onClick: () => void;
-  expanded?: boolean;
-}) {
-  return (
-    <button className="rental-provider-icon-button" type="button" aria-label={label} aria-expanded={expanded} onClick={onClick}>
-      <Icon name={icon} size={19} />
-    </button>
-  );
-}
-
 const rentalStatusLabel = {
   ACTIVE: 'Active',
   PENDING: 'Pending approval',
@@ -308,15 +291,12 @@ export default function RentalProviderDashboard({ rentalId }: { rentalId?: numbe
   const selectedRentalId = myRentalState.status === 'ready' ? myRentalState.rental.rentalId : null;
   const [section, setSection] = useState<DashboardSection>('overview');
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
   const [fleetFilter, setFleetFilter] = useState<'all' | VehicleStatus>('all');
   const [requestFilter, setRequestFilter] = useState<'all' | RentalBookingStatus>('all');
   const [activity, setActivity] = useState<RentalActivity | null>(null);
   const [activityError, setActivityError] = useState('');
   const [working, setWorking] = useState(false);
   const [notice, setNotice] = useState('');
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [addVehicleOpen, setAddVehicleOpen] = useState(false);
   const [vehicleDetails, setVehicleDetails] = useState<RentalVehicle | null>(null);
   const [vehicleDraft, setVehicleDraft] = useState(initialVehicleDraft);
@@ -383,8 +363,6 @@ export default function RentalProviderDashboard({ rentalId }: { rentalId?: numbe
 
   function changeSection(nextSection: DashboardSection) {
     setSection(nextSection);
-    setMobileMoreOpen(false);
-    setNotificationsOpen(false);
     setSearchQuery('');
   }
 
@@ -1001,110 +979,67 @@ export default function RentalProviderDashboard({ rentalId }: { rentalId?: numbe
     }
   }
 
-  const primaryMobileNavigation = navigation.slice(0, 4);
-  const secondaryMobileNavigation = navigation.slice(4);
   const providerName = myRentalState.status === 'ready' ? myRentalState.rental.companyName : 'Rental partner';
   const providerLogo = myRentalState.status === 'ready' ? myRentalState.rental.logoUrl : null;
 
   return (
-    <div className="rental-provider-app">
-      <aside className="rental-provider-sidebar">
-        <Link className="rental-provider-brand" href="/" aria-label="EVOLANKA home">
-          <span className="rental-provider-brand-mark">E</span>
-          <span><strong>EVOLANKA</strong><small>Rental partner hub</small></span>
-        </Link>
-        <nav className="rental-provider-sidebar-nav" aria-label="Rental provider dashboard">
-          <span className="rental-provider-nav-label">WORKSPACE</span>
-          {navigation.map((item) => (
-            <button
-              key={item.id}
-              className={`rental-provider-nav-item${section === item.id ? ' is-active' : ''}`}
-              type="button"
-              aria-current={section === item.id ? 'page' : undefined}
-              onClick={() => changeSection(item.id)}
-            >
-              <Icon name={item.icon} size={18} />
-              <span>{item.label}</span>
-              {item.id === 'operations' && pendingRequests.length > 0 ? <small>{pendingRequests.length}</small> : null}
-            </button>
-          ))}
-        </nav>
-        <div className="rental-provider-sidebar-footer">
-          <button className="rental-provider-sidebar-link" type="button" onClick={() => setNotice('Provider support is not available yet.')}><Icon name="help" size={17} />Support</button>
-          <Link className="rental-provider-sidebar-link" href="/provider/login"><Icon name="signout" size={17} />Back to provider sign in</Link>
-        </div>
-      </aside>
-
-      <div className="rental-provider-main">
-        <header className="rental-provider-header">
-          <div className="rental-provider-header-title"><strong>Rental partner hub</strong><small>Manage your fleet and bookings</small></div>
-          <div className="rental-provider-header-actions">
-            <div className={`rental-provider-search-toggle${searchOpen || searchQuery ? ' is-open' : ''}`}>
-              {searchOpen || searchQuery ? (
-                <input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onBlur={() => setSearchOpen(false)} placeholder="Search…" aria-label="Search fleet and requests" />
-              ) : null}
-              <IconButton icon="search" label="Search fleet and requests" onClick={() => setSearchOpen((open) => !open)} />
-            </div>
-            <div className="rental-provider-notification-wrap">
-              <IconButton icon="notifications" label="Show notifications" expanded={notificationsOpen} onClick={() => setNotificationsOpen((open) => !open)} />
-              {notificationsOpen ? (
-                <div className="rental-provider-notification-popover">
-                  <strong>Alerts</strong>
-                  <p>{pendingRequests.length} booking requests are waiting for review.</p>
-                  <button type="button" onClick={() => changeSection('operations')}>Open rental operations <Icon name="chevron" size={14} /></button>
-                </div>
-              ) : null}
-            </div>
-            <div className="rental-provider-header-account">
-              {providerLogo ? (
-                <Image src={providerLogo} alt="" width={38} height={38} unoptimized style={{ borderRadius: '50%', objectFit: 'cover' }} />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  style={{ display: 'inline-grid', placeItems: 'center', width: 38, height: 38, borderRadius: '50%', background: '#e4eaf4', color: '#001a43', fontWeight: 800 }}
-                >
-                  {providerName.charAt(0).toUpperCase()}
-                </span>
-              )}
-              <span><strong>{providerName}</strong><small>Rental partner account</small></span>
-            </div>
-          </div>
-        </header>
-
-        <RealRentalServiceBanner state={myRentalState} />
-        {activityError ? (
-          <div className="rental-provider-real-banner rental-provider-real-banner-error"><p>Could not load your rental activity: {activityError}</p></div>
-        ) : null}
-
-        <main className="rental-provider-content">
-          <div className="rental-provider-page-heading">
-            <div><p className="rental-provider-page-eyebrow">RENTAL SERVICE PROVIDER</p><h1>{content.title}</h1><p>{content.description}</p></div>
-            {section === 'fleet' ? (
-              <button className="rental-provider-button rental-provider-button-primary" type="button" onClick={() => setAddVehicleOpen(true)}><Icon name="add" size={17} />Add vehicle</button>
-            ) : null}
-          </div>
-
-          <div className="rental-provider-section-content">{renderActiveSection()}</div>
-        </main>
-      </div>
-
-      <nav className="rental-provider-mobile-nav" aria-label="Mobile rental dashboard">
-        {primaryMobileNavigation.map((item) => (
-          <button className={section === item.id ? 'is-active' : ''} key={item.id} type="button" aria-current={section === item.id ? 'page' : undefined} onClick={() => changeSection(item.id)}>
-            <Icon name={item.icon} size={18} /><span>{item.label === 'Rental operations' ? 'Operations' : item.label === 'Fleet management' ? 'Fleet' : item.label === 'Financials' ? 'Finance' : item.label}</span>
-          </button>
-        ))}
-        <button className={secondaryMobileNavigation.some((item) => item.id === section) ? 'is-active' : ''} type="button" aria-expanded={mobileMoreOpen} onClick={() => setMobileMoreOpen((open) => !open)}>
-          <Icon name="more" size={18} /><span>More</span>
+    <ProviderPortalShell
+      rootClassName="rental-provider-app"
+      portalLabel="Rental Portal"
+      navItems={navigation.map((item) => ({
+        id: item.id,
+        label: item.label,
+        icon: <Icon name={item.icon} size={19} />,
+        badge: item.id === 'operations' ? pendingRequests.length : undefined,
+      }))}
+      activeId={section}
+      onNavigate={changeSection}
+      account={{ name: providerName, subtitle: 'Rental partner account', imageUrl: providerLogo }}
+      notifications={{
+        count: pendingRequests.length,
+        message: pendingRequests.length > 0
+          ? `${pendingRequests.length} booking ${pendingRequests.length === 1 ? 'request is' : 'requests are'} waiting for review.`
+          : 'You are all caught up.',
+        actionLabel: 'Open rental operations',
+        onAction: () => changeSection('operations'),
+      }}
+      topbarTools={
+        <label className="hidden h-10 items-center gap-2 rounded-full border border-[#e6ebf4] bg-[#f6f8fc] px-3.5 text-slate-500 focus-within:border-[#cdd8ec] focus-within:bg-white sm:flex">
+          <Icon name="search" size={17} />
+          <span className="rental-provider-visually-hidden">Search fleet and requests</span>
+          <input
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search fleet & bookings…"
+            className="w-40 border-none bg-transparent text-sm text-[#001a43] placeholder:text-slate-400 focus:outline-none lg:w-56"
+          />
+        </label>
+      }
+      sidebarAction={
+        <button className="provider-portal-side-action" type="button" onClick={() => { changeSection('fleet'); setAddVehicleOpen(true); }}>
+          <Icon name="add" size={17} />Add vehicle
         </button>
-      </nav>
-      {mobileMoreOpen ? (
-        <div className="rental-provider-mobile-more" role="menu">
-          {secondaryMobileNavigation.map((item) => (
-            <button key={item.id} type="button" role="menuitem" onClick={() => changeSection(item.id)}><Icon name={item.icon} size={17} />{item.label}</button>
-          ))}
-        </div>
-      ) : null}
+      }
+      onHelp={() => setNotice('Provider support is not available yet.')}
+      helpLabel="Support"
+      page={{
+        eyebrow: 'Rental service provider',
+        title: content.title,
+        description: content.description,
+        actions: section === 'fleet'
+          ? <button className="rental-provider-button rental-provider-button-primary" type="button" onClick={() => setAddVehicleOpen(true)}><Icon name="add" size={17} />Add vehicle</button>
+          : undefined,
+      }}
+      beforeHeader={
+        <>
+          <RealRentalServiceBanner state={myRentalState} />
+          {activityError ? (
+            <div className="rental-provider-real-banner rental-provider-real-banner-error"><p>Could not load your rental activity: {activityError}</p></div>
+          ) : null}
+        </>
+      }
+    >
+      <div className="rental-provider-section-content">{renderActiveSection()}</div>
 
       {addVehicleOpen ? (
         <div className="rental-provider-modal-backdrop" role="presentation" onClick={() => setAddVehicleOpen(false)}>
@@ -1174,6 +1109,6 @@ export default function RentalProviderDashboard({ rentalId }: { rentalId?: numbe
       ) : null}
 
       {notice ? <div className="rental-provider-toast" role="status" aria-live="polite"><span>{notice}</span><button type="button" aria-label="Dismiss message" onClick={() => setNotice('')}><Icon name="close" size={15} /></button></div> : null}
-    </div>
+    </ProviderPortalShell>
   );
 }

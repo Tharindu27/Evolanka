@@ -1,7 +1,6 @@
 'use client';
 
 import Image from 'next/image';
-import Link from 'next/link';
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { getErrorMessage } from '../../lib/api';
 import {
@@ -14,6 +13,7 @@ import {
   type MyTourGuide,
   type MyTourGuideUpdate,
 } from '../../lib/guides-api';
+import ProviderPortalShell from './provider-portal-shell';
 
 type DashboardSection = 'dashboard' | 'bookings' | 'calendar' | 'earnings' | 'reviews' | 'profile' | 'settings';
 type IconName =
@@ -248,9 +248,11 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
 type GuideProviderDashboardProps = {
   guide: MyTourGuide;
   onSave: (update: MyTourGuideUpdate) => Promise<MyTourGuide>;
+  // Shown above the page heading, e.g. to switch between the provider's guide profiles.
+  switcher?: ReactNode;
 };
 
-export default function GuideProviderDashboard({ guide, onSave }: GuideProviderDashboardProps) {
+export default function GuideProviderDashboard({ guide, onSave, switcher }: GuideProviderDashboardProps) {
   const settingsDefaults = getSettingsDefaults(guide);
   const [section, setSection] = useState<DashboardSection>('dashboard');
   const [bookingTab, setBookingTab] = useState<BookingTab>('upcoming');
@@ -264,7 +266,6 @@ export default function GuideProviderDashboard({ guide, onSave }: GuideProviderD
   const [selectedBooking, setSelectedBooking] = useState<DashboardBooking | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [offerModalOpen, setOfferModalOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const [profileName, setProfileName] = useState(guide.fullName);
   const [profileLocation, setProfileLocation] = useState(guide.location);
@@ -1125,74 +1126,36 @@ export default function GuideProviderDashboard({ guide, onSave }: GuideProviderD
   };
 
   return (
-    <div className="guide-provider-app">
-      <aside className="guide-provider-sidebar">
-        <Link className="guide-brand" href="/" aria-label="EVOLANKA home">
-          <span className="guide-brand-mark">E</span>
-          <span><strong>EVOLANKA</strong><small>Guide partner hub</small></span>
-        </Link>
-        <div className="guide-account-card">
-          <GuideAvatar url={guide.photoUrl} name={guide.fullName} size={44} className="guide-account-image" />
-          <span className="guide-account-text"><strong>{profileName}</strong><small>Tour guide · {statusDetails[guide.status].label}</small></span>
-          <span className="guide-account-status" aria-label={statusDetails[guide.status].label} />
-        </div>
-        <nav className="guide-sidebar-nav" aria-label="Provider dashboard">
-          <span className="guide-nav-section-label">WORKSPACE</span>
-          {navigation.map((item) => (
-            <button
-              key={item.id}
-              className={`guide-nav-item${section === item.id ? ' is-active' : ''}`}
-              type="button"
-              aria-current={section === item.id ? 'page' : undefined}
-              onClick={() => setSection(item.id)}
-            >
-              <Icon name={item.icon} size={18} />
-              <span>{item.label}</span>
-              {item.id === 'bookings' && pendingRequestsCount > 0 ? <small>{pendingRequestsCount}</small> : null}
-            </button>
-          ))}
-        </nav>
-        <div className="guide-sidebar-footer">
-          <button className="guide-new-offer-button" type="button" onClick={() => setOfferModalOpen(true)}><Icon name="plus" size={17} />Set day rate</button>
-          <button className="guide-sidebar-footer-link" type="button" onClick={() => setNotice('Help resources will be connected with provider accounts later.')}><Icon name="help" size={17} />Help center</button>
-          <Link className="guide-sidebar-footer-link" href="/provider/login"><Icon name="logout" size={17} />Back to provider sign in</Link>
-        </div>
-      </aside>
-
-      <main className="guide-provider-main">
-        <header className="guide-provider-header">
-          <div>
-            <p className="guide-header-eyebrow">Tour guide workspace</p>
-            <h1>{pageContent.title}</h1>
-            <p>{pageContent.description}</p>
-          </div>
-          <div className="guide-header-actions">
-            <div className="guide-notification-wrap">
-              <button className="guide-notification-button" type="button" aria-label="Show notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((open) => !open)}>
-                <Icon name="bell" size={19} />
-                {pendingRequestsCount > 0 ? <span className="guide-notification-dot" /> : null}
-              </button>
-              {notificationsOpen ? (
-                <div className="guide-notification-popover">
-                  <strong>Notifications</strong>
-                  <p>{pendingRequestsCount > 0 ? `${pendingRequestsCount} booking ${pendingRequestsCount === 1 ? 'request is' : 'requests are'} waiting for a response.` : 'You are all caught up.'}</p>
-                  {pendingRequestsCount > 0 ? <button type="button" onClick={() => { setSection('bookings'); setBookingTab('requests'); setNotificationsOpen(false); }}>Review requests</button> : null}
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </header>
-
-        <div className="guide-provider-content">{renderActiveSection()}</div>
-      </main>
-
-      <nav className="guide-mobile-nav" aria-label="Mobile provider dashboard">
-        {navigation.filter((item) => ['dashboard', 'bookings', 'calendar', 'profile', 'settings'].includes(item.id)).map((item) => (
-          <button className={section === item.id ? 'is-active' : ''} key={item.id} type="button" aria-current={section === item.id ? 'page' : undefined} onClick={() => setSection(item.id)}>
-            <Icon name={item.icon} size={19} /><span>{item.label}</span>
-          </button>
-        ))}
-      </nav>
+    <ProviderPortalShell
+      rootClassName="guide-provider-app"
+      portalLabel="Guide Portal"
+      navItems={navigation.map((item) => ({
+        id: item.id,
+        label: item.label,
+        icon: <Icon name={item.icon} size={19} />,
+        badge: item.id === 'bookings' ? pendingRequestsCount : undefined,
+      }))}
+      activeId={section}
+      onNavigate={setSection}
+      account={{ name: profileName || guide.fullName, subtitle: `Tour guide · ${statusDetails[guide.status].label}`, imageUrl: guide.photoUrl }}
+      notifications={{
+        count: pendingRequestsCount,
+        message: pendingRequestsCount > 0
+          ? `${pendingRequestsCount} booking ${pendingRequestsCount === 1 ? 'request is' : 'requests are'} waiting for a response.`
+          : 'You are all caught up.',
+        actionLabel: pendingRequestsCount > 0 ? 'Review requests' : undefined,
+        onAction: () => { setSection('bookings'); setBookingTab('requests'); },
+      }}
+      sidebarAction={
+        <button className="provider-portal-side-action" type="button" onClick={() => setOfferModalOpen(true)}>
+          <Icon name="plus" size={17} />Set day rate
+        </button>
+      }
+      onHelp={() => setNotice('Help resources will be connected with provider accounts later.')}
+      page={{ eyebrow: 'Tour guide workspace', title: pageContent.title, description: pageContent.description }}
+      beforeHeader={switcher}
+    >
+      <div className="guide-provider-content">{renderActiveSection()}</div>
 
       {selectedBooking ? (
         <div className="guide-modal-backdrop" role="presentation" onClick={() => setSelectedBooking(null)}>
@@ -1244,6 +1207,6 @@ export default function GuideProviderDashboard({ guide, onSave }: GuideProviderD
       ) : null}
 
       {notice ? <div className="guide-toast" role="status"><span>{notice}</span><button type="button" aria-label="Dismiss message" onClick={() => setNotice('')}><Icon name="close" size={15} /></button></div> : null}
-    </div>
+    </ProviderPortalShell>
   );
 }
