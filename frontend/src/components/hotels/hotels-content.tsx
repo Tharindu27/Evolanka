@@ -7,6 +7,53 @@ import {
   type HotelListItem,
   getHotelRatingSentiment,
 } from "@/lib/hotel-detail-logic";
+import { fetchPublicHotels } from "@/lib/hotels-api";
+
+const FALLBACK_PUBLIC_HOTEL_IMG =
+  "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=80";
+
+const mapCategoryLabel = (category?: string, propertyType?: string | null) => {
+  if (propertyType) return propertyType;
+  if (category === "home") return "Villa/Bungalow";
+  if (category === "apartment") return "Apartment";
+  if (category === "unique-stay") return "Villa/Bungalow";
+  return "Luxury Resorts";
+};
+
+function mapApiHotelToListItem(h: {
+  hotelId: number;
+  name: string;
+  category: string;
+  propertyType: string | null;
+  starRating: number | null;
+  location: string;
+  district: string;
+  coverImage: string | null;
+  availableAmenities: Record<string, string[]> | null;
+  rating: number;
+  reviewCount: number;
+  minPriceLkr?: number;
+}): HotelListItem {
+  const flatAmenities = Object.values(h.availableAmenities ?? {})
+    .flat()
+    .filter((x): x is string => typeof x === "string");
+  const priceNum = h.minPriceLkr && h.minPriceLkr > 0 ? h.minPriceLkr : 35000;
+  return {
+    id: String(h.hotelId),
+    name: h.name,
+    location: h.location,
+    district: h.district,
+    rating: h.rating > 0 ? h.rating : 4.8,
+    reviews: h.reviewCount,
+    price: `LKR ${priceNum.toLocaleString("en-LK")}`,
+    priceNum,
+    starRating: h.starRating && h.starRating > 0 ? h.starRating : 4,
+    type: mapCategoryLabel(h.category, h.propertyType),
+    badge: h.starRating && h.starRating >= 5 ? "PREMIUM" : "VERIFIED",
+    image: h.coverImage || FALLBACK_PUBLIC_HOTEL_IMG,
+    amenities: flatAmenities.length ? flatAmenities : ["Free Wi-Fi", "Air Conditioning"],
+  };
+}
 
 const popularDestinations = [
   "All Sri Lanka",
@@ -91,6 +138,7 @@ const filterGroups = [
 ];
 
 export default function HotelsContent() {
+  const [hotelsSource, setHotelsSource] = useState<HotelListItem[]>(mockHotelsList);
   const [selectedCategory, setSelectedCategory] = useState("All Stays");
   const [destinationSearch, setDestinationSearch] = useState("");
   const [checkInDate, setCheckInDate] = useState("");
@@ -101,9 +149,25 @@ export default function HotelsContent() {
   const [isGuestPickerOpen, setIsGuestPickerOpen] = useState(false);
   const guestPickerRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchPublicHotels()
+      .then((rows) => {
+        if (!cancelled && Array.isArray(rows) && rows.length > 0) {
+          setHotelsSource(rows.map(mapApiHotelToListItem));
+        }
+      })
+      .catch(() => {
+        // Keep fallback list if backend is unreachable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Price Range
-  const [minPrice, setMinPrice] = useState<number>(30000);
-  const [maxPrice, setMaxPrice] = useState<number>(180000);
+  const [minPrice, setMinPrice] = useState<number>(0);
+  const [maxPrice, setMaxPrice] = useState<number>(500000);
 
   // Star Rating filter
   const [selectedStars, setSelectedStars] = useState<number[]>([]);
@@ -179,7 +243,7 @@ export default function HotelsContent() {
 
   // Filter & Sort Logic
   const filteredHotels = useMemo(() => {
-    let list = mockHotelsList.filter((hotel) => {
+    let list = hotelsSource.filter((hotel) => {
       // Category match
       if (selectedCategory !== "All Stays" && hotel.type !== selectedCategory) {
         return false;
@@ -225,18 +289,18 @@ export default function HotelsContent() {
     }
 
     return list;
-  }, [selectedCategory, destinationSearch, minPrice, maxPrice, selectedStars, selectedAmenities, sortBy]);
+  }, [hotelsSource, selectedCategory, destinationSearch, minPrice, maxPrice, selectedStars, selectedAmenities, sortBy]);
 
   // Amenity counts
   const amenityCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    for (const h of mockHotelsList) {
+    for (const h of hotelsSource) {
       for (const a of h.amenities) {
         counts[a] = (counts[a] || 0) + 1;
       }
     }
     return counts;
-  }, []);
+  }, [hotelsSource]);
 
   return (
     <div className="space-y-10 animate-in fade-in duration-300">

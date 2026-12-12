@@ -17,6 +17,8 @@ import {
   getHotelRatingSentiment,
 } from "@/lib/hotel-detail-logic";
 import { mealPlans, type MealKey } from "@/lib/hotel-rooms-logic";
+import { getErrorMessage, getToken } from "@/lib/api";
+import { createTouristHotelBooking } from "@/lib/hotels-api";
 
 // ── Amenity Icon Helper ──────────────────────────────────────────────────────
 const amenityIcons: Record<string, string> = {
@@ -140,7 +142,7 @@ export default function HotelDetailContent({ hotel }: { hotel: HotelDetail }) {
     setIsCheckoutModalOpen(true);
   }
 
-  function handleFinalBookingSubmit(e: React.FormEvent) {
+  async function handleFinalBookingSubmit(e: React.FormEvent) {
     e.preventDefault();
     const effectiveForm: BookingFormState = {
       ...form,
@@ -154,17 +156,74 @@ export default function HotelDetailContent({ hotel }: { hotel: HotelDetail }) {
     }
 
     const roomToBook = hotel.rooms.find((r) => r.id === effectiveForm.roomId) ?? hotel.rooms[0];
+    const nightsCount = calcNights(effectiveForm.checkIn, effectiveForm.checkOut);
     const breakdown = calcBookingBreakdown(
       roomToBook,
       effectiveForm.mealPlan,
-      calcNights(effectiveForm.checkIn, effectiveForm.checkOut),
+      nightsCount,
       effectiveForm.adults
     );
+
+    const numericHotelId = Number(hotel.id);
+    const numericRoomId = Number(roomToBook.id);
+
+    // If this is a live database hotel, persist the booking to PostgreSQL
+    if (Number.isInteger(numericHotelId) && numericHotelId > 0 && Number.isInteger(numericRoomId) && numericRoomId > 0) {
+      if (!getToken("tourist")) {
+        setErrors([
+          {
+            field: "guestEmail",
+            message: "Please sign in with a Traveler account (/auth/login) to confirm your booking.",
+          },
+        ]);
+        return;
+      }
+
+      try {
+        const created = await createTouristHotelBooking({
+          hotelId: numericHotelId,
+          roomId: numericRoomId,
+          checkIn: effectiveForm.checkIn,
+          checkOut: effectiveForm.checkOut,
+          adults: effectiveForm.adults,
+          children: effectiveForm.children,
+          mealPlan: effectiveForm.mealPlan || "bedBreakfast",
+          guestName: effectiveForm.guestName,
+          guestEmail: effectiveForm.guestEmail,
+          guestPhone: effectiveForm.guestPhone,
+          specialRequests: effectiveForm.specialRequests || undefined,
+          paymentStatus: "PAY_AT_PROPERTY",
+        });
+
+        setConfirmedBooking({
+          reference: created.reference,
+          room: roomToBook,
+          nights: created.nights ?? nightsCount,
+          breakdown: {
+            nightlyRate: created.nightlyRate ?? breakdown.nightlyRate,
+            nights: created.nights ?? nightsCount,
+            baseTotal: created.baseTotal ?? breakdown.baseTotal,
+            serviceCharge: created.serviceCharge ?? breakdown.serviceCharge,
+            tax: created.tax ?? breakdown.tax,
+            total: created.totalAmount ?? breakdown.total,
+          },
+          guestName: effectiveForm.guestName,
+          guestEmail: effectiveForm.guestEmail,
+          guestPhone: effectiveForm.guestPhone,
+          mealPlanLabel: mealPlanLabels[effectiveForm.mealPlan as MealKey] ?? "Bed & Breakfast",
+        });
+        setIsCheckoutModalOpen(false);
+        return;
+      } catch (err) {
+        setErrors([{ field: "guestEmail", message: getErrorMessage(err) }]);
+        return;
+      }
+    }
 
     setConfirmedBooking({
       reference: generateBookingReference(),
       room: roomToBook,
-      nights: calcNights(effectiveForm.checkIn, effectiveForm.checkOut),
+      nights: nightsCount,
       breakdown,
       guestName: effectiveForm.guestName,
       guestEmail: effectiveForm.guestEmail,

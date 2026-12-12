@@ -1169,6 +1169,20 @@ export class HotelsService {
       ? Number((hotel.reviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount).toFixed(1))
       : 0;
     const cover = hotel.photos.find((p) => p.isCover) ?? hotel.photos[0];
+    const allPrices: number[] = [];
+    for (const room of hotel.rooms) {
+      const rates = (Array.isArray(room.rates) ? room.rates : []) as {
+        prices?: Record<string, string | number>;
+      }[];
+      for (const r of rates) {
+        for (const v of Object.values(r.prices ?? {})) {
+          const n = Number(v);
+          if (Number.isFinite(n) && n > 0) allPrices.push(n);
+        }
+      }
+    }
+    const minPriceLkr = allPrices.length ? Math.min(...allPrices) : 35000;
+
     return {
       hotelId: hotel.hotelId,
       reference: hotel.reference,
@@ -1176,6 +1190,7 @@ export class HotelsService {
       category: hotel.category,
       propertyType: hotel.propertyType,
       starRating: hotel.starRating,
+      description: hotel.description,
       location: `${hotel.city}, ${hotel.district}`,
       province: hotel.province,
       district: hotel.district,
@@ -1186,6 +1201,7 @@ export class HotelsService {
       rating,
       reviewCount,
       roomCount: hotel.rooms.length,
+      minPriceLkr,
     };
   }
 

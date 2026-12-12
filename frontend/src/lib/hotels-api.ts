@@ -645,6 +645,35 @@ export async function updateHotelSettings(hotelId: number, payload: Record<strin
   return data;
 }
 
+export type CreateTouristHotelBookingPayload = {
+  hotelId: number;
+  roomId: number;
+  checkIn: string;
+  checkOut: string;
+  adults: number;
+  children?: number;
+  mealPlan: string;
+  guestName: string;
+  guestEmail: string;
+  guestPhone: string;
+  specialRequests?: string;
+  paymentStatus?: 'PAID' | 'PARTIAL' | 'PAY_AT_PROPERTY';
+};
+
+export async function createTouristHotelBooking(payload: CreateTouristHotelBookingPayload) {
+  const { data } = await api.post('/hotel-bookings', payload, {
+    headers: { Authorization: `Bearer ${getToken('tourist')}` },
+  });
+  return data;
+}
+
+export async function fetchTouristHotelBookings() {
+  const { data } = await api.get('/hotel-bookings/mine', {
+    headers: { Authorization: `Bearer ${getToken('tourist')}` },
+  });
+  return data;
+}
+
 export async function fetchPublicHotels(params?: {
   district?: string;
   category?: string;
