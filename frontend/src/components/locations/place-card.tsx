@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import AddToItineraryButton from '@/components/trip-plan/add-to-itinerary-button';
 import type { Place } from '@/lib/places';
 
 type PlaceCardProps = {
@@ -11,8 +12,8 @@ export default function PlaceCard({ place, backTo }: PlaceCardProps) {
   const destination = backTo ? { pathname: `/locations/place/${place.id}`, query: { from: backTo } } : `/locations/place/${place.id}`;
 
   return (
-    <Link href={destination} className="group block">
-      <article className="place-card">
+    <article className="place-card group flex flex-col">
+      <Link href={destination} className="block flex-1">
         <div className="relative h-56 w-full overflow-hidden">
           <img
             src={place.image}
@@ -47,12 +48,19 @@ export default function PlaceCard({ place, backTo }: PlaceCardProps) {
             </div>
           ) : null}
           <p className="line-clamp-3 text-sm leading-relaxed text-[#4e5568]">{place.shortDescription}</p>
-          <div className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#003d9b] transition-transform duration-300 group-hover:translate-x-1">
-            Explore details
-            <span aria-hidden="true">→</span>
-          </div>
         </div>
-      </article>
-    </Link>
+      </Link>
+
+      <div className="flex items-center justify-between gap-3 border-t border-[#eef2f8] bg-[#f7f9fc] px-5 py-3.5">
+        <Link
+          href={destination}
+          className="inline-flex items-center gap-2 text-sm font-semibold text-[#003d9b] transition-transform duration-300 group-hover:translate-x-1"
+        >
+          Explore details
+          <span aria-hidden="true">→</span>
+        </Link>
+        <AddToItineraryButton placeId={place.id} routable={Boolean(place.coordinates)} variant="compact" />
+      </div>
+    </article>
   );
 }

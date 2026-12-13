@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
 import { provinces } from '@/data/location-data/location-taxonomy';
+import AddToItineraryButton from '@/components/trip-plan/add-to-itinerary-button';
 import type { Place } from '@/lib/places';
 
 type PlaceDetailContentProps = {
@@ -185,6 +186,9 @@ export default function PlaceDetailContent({ place, backHref = '/locations' }: P
             {locationLine}
           </p>
         ) : null}
+        <div className="pt-2">
+          <AddToItineraryButton placeId={place.id} routable={Boolean(place.coordinates)} />
+        </div>
       </header>
 
       {/* ── Photo mosaic ── */}

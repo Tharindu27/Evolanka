@@ -1,6 +1,9 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { v2 as cloudinary } from 'cloudinary';
 
+// publicId prefix for photos hosted elsewhere (seeded from Wikimedia Commons), not in Cloudinary.
+export const EXTERNAL_PHOTO_PREFIX = 'external:';
+
 @Injectable()
 export class CloudinaryService {
   private readonly logger = new Logger(CloudinaryService.name);
@@ -155,7 +158,10 @@ export class CloudinaryService {
   // Best effort: a failed clean-up must never fail the request that triggered it.
   async deleteImages(publicIds: string[]) {
     await Promise.all(
-      publicIds.map((publicId) =>
+      // Seeded photos link to Wikimedia Commons; there is nothing in Cloudinary to delete.
+      publicIds
+        .filter((publicId) => !publicId.startsWith(EXTERNAL_PHOTO_PREFIX))
+        .map((publicId) =>
         cloudinary.uploader.destroy(publicId, { invalidate: true }).catch((error: unknown) => {
           this.logger.warn(`Could not delete image ${publicId}: ${(error as { message?: string })?.message ?? error}`);
         }),

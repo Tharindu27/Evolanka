@@ -9,9 +9,20 @@ import { LocationsModule } from './locations/locations.module';
 import { TourGuidesModule } from './tour-guides/tour-guides.module';
 import { PostsModule } from './posts/posts.module';
 import { RentalsModule } from './rentals/rentals.module';
+import { TripPlannerModule } from './trip-planner/trip-planner.module';
 
 @Module({
-  imports: [PrismaModule, TouristModule, AuthModule, AdminModule, LocationsModule, TourGuidesModule, PostsModule, RentalsModule],
+  imports: [
+    PrismaModule,
+    TouristModule,
+    AuthModule,
+    AdminModule,
+    LocationsModule,
+    TourGuidesModule,
+    PostsModule,
+    RentalsModule,
+    TripPlannerModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

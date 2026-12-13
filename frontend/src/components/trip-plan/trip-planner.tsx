@@ -2,152 +2,608 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import RouteClusters from '@/components/trip-plan/route-clusters';
-import { getProvinceById } from '@/data/location-data/location-taxonomy';
-import { buildClusters, getItinerary, getStartPoint, saveItinerary, type Itinerary } from '@/lib/itinerary';
+import RouteView from '@/components/trip-plan/route-view';
+import { getErrorMessage, getToken } from '@/lib/api';
 import type { Place } from '@/lib/places';
+import {
+  clearDraft,
+  createItinerary,
+  fetchItinerary,
+  fetchTowns,
+  MAX_TRIP_DAYS,
+  MAX_TRIP_PLACES,
+  optimizeTrip,
+  readDraft,
+  readWorkingTrip,
+  saveDraft,
+  clearWorkingTrip,
+  writeWorkingTrip,
+  updateItinerary,
+  type HotelChoices,
+  type StartPoint,
+  type Town,
+  type TripInput,
+  type TripPlan,
+} from '@/lib/trip-planner-api';
 import { usePlaces } from '@/lib/use-places';
 
-type Stop = {
-  key: number;
-  query: string;
-  submitted: string;
-  place: Place | null;
+type Initial = Omit<TripInput, 'start' | 'days'> & {
+  days: number;
+  start: StartPoint | null;
+  timing?: 'exact' | 'flexible';
+  editId?: number;
+  plan?: TripPlan;
 };
 
 const cardClass = 'rounded-[1.5rem] border border-[#dfe8f4] bg-white shadow-[0_18px_50px_rgba(0,26,67,0.06)]';
 const inputClass =
   'w-full rounded-xl border border-[#dfe7f5] bg-[#f3f6fc] px-4 py-3 text-sm text-[#001a43] outline-none transition placeholder:text-[#9aa3b5] focus:border-[#001a43]/30 focus:bg-white focus:ring-4 focus:ring-[#001a43]/5';
 const labelClass = 'mb-1.5 block text-[0.72rem] font-bold uppercase tracking-[0.06em] text-[#4e5568]';
+const PAGE = 9;
+const GPS_NAME = 'My current location';
 
-const areaOf = (place: Place) =>
-  [place.city, (place.provinceId && getProvinceById(place.provinceId)?.name) || place.district].filter(Boolean).join(' · ');
+// Local YYYY-MM-DD, so the earliest pickable date is today where the traveler is.
+const today = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
 
-const searchPlaces = (places: Place[], term: string) => {
-  const needle = term.trim().toLowerCase();
-  if (!needle) return [];
-  // Only places with map coordinates can be routed.
-  return places.filter((place) => place.coordinates).filter((place) => {
-    const haystack = [
-      place.name,
-      place.city,
-      place.district,
-      place.shortDescription,
-      place.provinceId ? getProvinceById(place.provinceId)?.name : '',
-      ...place.categories.map((item) => item.name),
-    ]
-      .join(' ')
-      .toLowerCase();
-    return haystack.includes(needle);
+const endDateOf = (start: string, days: number) => {
+  const date = new Date(`${start}T00:00:00`);
+  date.setDate(date.getDate() + days - 1);
+  return date.toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
   });
 };
 
-function StepBadge({ n, last }: { n: number; last?: boolean }) {
+// Sri Lanka's bounding box; a GPS fix outside it cannot start a route here.
+const inSriLanka = ({ lat, lng }: { lat: number; lng: number }) => lat > 5.5 && lat < 10.2 && lng > 79.3 && lng < 82.2;
+
+const blank: Initial = {
+  name: '',
+  days: 5,
+  startDate: '',
+  start: null,
+  locationIds: [],
+  hotelChoices: {},
+};
+
+function Step({ n, title, note, children }: { n: number; title: string; note?: string; children: React.ReactNode }) {
   return (
-    <div className="hidden flex-col items-center md:flex">
-      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#001a43] text-sm font-black text-white">{n}</span>
-      {last ? null : <span className="mt-2 w-px flex-1 border-l-2 border-dashed border-[#c9d5ea]" />}
+    <section className={`${cardClass} p-6 sm:p-7`}>
+      <div className="flex items-start gap-4">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#001a43] text-sm font-black text-white">{n}</span>
+        <div>
+          <h2 className="text-xl font-black tracking-[-0.03em] text-[#001a43]">{title}</h2>
+          {note ? <p className="mt-0.5 text-sm text-[#6d7280]">{note}</p> : null}
+        </div>
+      </div>
+      <div className="mt-5">{children}</div>
+    </section>
+  );
+}
+
+function StartPicker({
+  towns,
+  value,
+  onChange,
+}: {
+  towns: Town[];
+  value: StartPoint | null;
+  onChange: (start: StartPoint | null) => void;
+}) {
+  const airport = towns.find((town) => town.id === 'bia');
+  const places = towns.filter((town) => town.kind !== 'airport').sort((a, b) => a.name.localeCompare(b.name));
+
+  const [mode, setMode] = useState<'airport' | 'gps' | 'other' | null>(() => {
+    if (!value) return null;
+    if (value.name === airport?.name) return 'airport';
+    return value.name === GPS_NAME ? 'gps' : 'other';
+  });
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [gpsError, setGpsError] = useState('');
+
+  const needle = query.trim().toLowerCase();
+  const matches = needle ? places.filter((town) => `${town.name} ${town.district}`.toLowerCase().includes(needle)) : places;
+
+  const pick = (town: Town) => {
+    onChange({ name: town.name, lat: town.lat, lng: town.lng });
+    setQuery('');
+    setOpen(false);
+  };
+
+  const chooseAirport = () => {
+    setMode('airport');
+    setGpsError('');
+    if (airport) pick(airport);
+  };
+
+  const chooseOther = () => {
+    setMode('other');
+    setGpsError('');
+    onChange(null);
+    setOpen(true);
+  };
+
+  const useLocation = () => {
+    setMode('gps');
+    onChange(null);
+    if (!navigator.geolocation) {
+      setGpsError('Location is not available in this browser. Choose the airport or another town.');
+      return;
+    }
+    setLocating(true);
+    setGpsError('');
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setLocating(false);
+        const point = { lat: coords.latitude, lng: coords.longitude };
+        if (!inSriLanka(point)) {
+          setGpsError('You seem to be outside Sri Lanka. Choose the airport or another town instead.');
+          return;
+        }
+        onChange({ name: GPS_NAME, lat: Number(point.lat.toFixed(5)), lng: Number(point.lng.toFixed(5)) });
+      },
+      () => {
+        setLocating(false);
+        setGpsError('Could not get your location. Allow location access, or choose the airport or another town.');
+      },
+      { timeout: 10_000 },
+    );
+  };
+
+  const options = [
+    { id: 'airport', icon: '✈', title: 'Airport', note: 'Bandaranaike International (BIA), Katunayake', onClick: chooseAirport },
+    {
+      id: 'gps',
+      icon: '◎',
+      title: 'Use my current location',
+      note: locating ? 'Finding you…' : 'Start from where you are now',
+      onClick: useLocation,
+    },
+    { id: 'other', icon: '⌕', title: 'Other', note: 'Search any town in Sri Lanka', onClick: chooseOther },
+  ] as const;
+
+  return (
+    <div>
+      <div className="grid gap-3 md:grid-cols-3" role="radiogroup" aria-label="Journey start">
+        {options.map((option) => {
+          const active = mode === option.id;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={option.onClick}
+              className={[
+                'flex items-center gap-3 rounded-2xl border px-4 py-3.5 text-left transition',
+                active ? 'border-[#001a43] bg-[#f3f6fc] ring-1 ring-[#001a43]' : 'border-[#dfe7f5] bg-white hover:bg-[#f8fafd]',
+              ].join(' ')}
+            >
+              <span
+                className={[
+                  'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg',
+                  active ? 'bg-[#001a43] text-white' : 'bg-[#eef3fb] text-[#001a43]',
+                ].join(' ')}
+                aria-hidden="true"
+              >
+                {option.icon}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-[#001a43]">{option.title}</span>
+                <span className="block text-xs text-[#6d7280]">{option.note}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {mode === 'other' ? (
+        <div className="relative mt-4">
+          <label htmlFor="start-town" className={labelClass}>
+            Starting town
+          </label>
+          <input
+            id="start-town"
+            value={open ? query : (value?.name ?? query)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setOpen(true);
+            }}
+            onFocus={() => setOpen(true)}
+            onBlur={() => setOpen(false)}
+            placeholder="Search a town, e.g. Kandy, Ella, Jaffna"
+            autoComplete="off"
+            className={inputClass}
+          />
+          {open ? (
+            <ul className="absolute inset-x-0 top-full z-20 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-[#dfe8f4] bg-white p-1.5 shadow-[0_20px_50px_rgba(0,26,67,0.14)]">
+              {matches.length ? (
+                matches.map((town) => (
+                  <li key={town.id}>
+                    <button
+                      type="button"
+                      // Before the input's blur closes the list.
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => pick(town)}
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition hover:bg-[#f4f8ff]"
+                    >
+                      <span className="font-semibold text-[#001a43]">{town.name}</span>
+                      <span className="text-xs text-[#6d7280]">{town.district} District</span>
+                    </button>
+                  </li>
+                ))
+              ) : (
+                <li className="px-3 py-4 text-center text-sm text-[#6d7280]">No town matches “{query.trim()}”.</li>
+              )}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      {gpsError ? <p className="mt-3 text-xs font-semibold text-[#c4161c]">{gpsError}</p> : null}
+
+      {value ? (
+        <div className="mt-4 flex items-center gap-3 rounded-2xl border border-[#dfe8f4] bg-[#f8fafd] px-5 py-3.5">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#0b6b3a]" aria-hidden="true" />
+          <div>
+            <p className="text-sm font-black text-[#001a43]">Starting from {value.name}</p>
+            <p className="text-xs text-[#6d7280]">
+              {value.lat.toFixed(4)}° N, {value.lng.toFixed(4)}° E
+            </p>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-function TripPlannerForm({ editId, places }: { editId?: string; places: Place[] }) {
-  const router = useRouter();
-  const [existing] = useState<Itinerary | null>(() => (editId ? (getItinerary(editId) ?? null) : null));
+const areaOf = (place: Place) => [...new Set([place.city, place.district].filter(Boolean))].join(' · ') || 'Sri Lanka';
 
-  const [name, setName] = useState(existing?.name ?? 'Southern Coastal Tour');
-  const [timing, setTiming] = useState<'exact' | 'flexible'>(existing?.timing ?? 'exact');
-  const [startDate, setStartDate] = useState(existing?.startDate ?? '');
-  const [endDate, setEndDate] = useState(existing?.endDate ?? '');
-  const [inSriLanka, setInSriLanka] = useState(existing?.inSriLanka ?? true);
-  const [stops, setStops] = useState<Stop[]>(() => {
-    const savedPlaces = (existing?.clusters.flat() ?? []).flatMap((id) => {
-      const place = places.find((item) => item.id === id);
-      return place ? [place] : [];
-    });
-    return savedPlaces.length > 0
-      ? savedPlaces.map((place, index) => ({ key: index + 1, query: '', submitted: '', place }))
-      : [{ key: 1, query: '', submitted: '', place: null }];
+function PlacePicker({ places, selected, onToggle }: { places: Place[]; selected: number[]; onToggle: (id: number) => void }) {
+  const [query, setQuery] = useState('');
+  const [shown, setShown] = useState(PAGE);
+
+  const routable = places.filter((place) => place.coordinates);
+  const needle = query.trim().toLowerCase();
+  // Nothing is listed until the traveler searches.
+  const results = routable.filter((place) => {
+    if (!needle) return false;
+    return [place.name, place.city, place.district, ...place.categories.map((item) => item.name)].join(' ').toLowerCase().includes(needle);
   });
-  const [view, setView] = useState<'plan' | 'route'>('plan');
-  const [clusters, setClusters] = useState<string[][]>([]);
-  const [addedHotels, setAddedHotels] = useState<string[]>(existing?.hotels ?? []);
+  const chosen = selected.flatMap((id) => routable.filter((place) => Number(place.id) === id));
+  const full = selected.length >= MAX_TRIP_PLACES;
 
-  const nextKey = useRef(stops.length + 1);
-  const lastStopRef = useRef<HTMLElement>(null);
-  const previousCount = useRef(stops.length);
-
-  useEffect(() => {
-    if (stops.length > previousCount.current) {
-      lastStopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-    previousCount.current = stops.length;
-  }, [stops.length]);
-
-  const chosenIds = stops.flatMap((stop) => (stop.place ? [stop.place.id] : []));
-
-  const updateStop = (key: number, patch: Partial<Stop>) =>
-    setStops((current) => current.map((stop) => (stop.key === key ? { ...stop, ...patch } : stop)));
-
-  const addStop = () => {
-    setStops((current) => [...current, { key: nextKey.current++, query: '', submitted: '', place: null }]);
-  };
-
-  const removeStop = (key: number) =>
-    setStops((current) =>
-      current.length === 1 ? [{ key, query: '', submitted: '', place: null }] : current.filter((stop) => stop.key !== key),
+  const addButton = (place: Place) => {
+    const isSelected = selected.includes(Number(place.id));
+    return (
+      <button
+        type="button"
+        onClick={() => onToggle(Number(place.id))}
+        disabled={!isSelected && full}
+        aria-pressed={isSelected}
+        className={[
+          'rounded-full px-3.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50',
+          isSelected ? 'bg-[#e8f5ee] text-[#0b6b3a]' : 'bg-[#001a43] text-white hover:bg-[#0b2a5c]',
+        ].join(' ')}
+      >
+        {isSelected ? '✓ Added' : '+ Add'}
+      </button>
     );
-
-  const startPoint = getStartPoint(inSriLanka);
-
-  const optimizeRoute = () => {
-    setClusters(buildClusters(places, chosenIds, inSriLanka));
-    setView('route');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const toggleHotel = (hotelName: string) =>
-    setAddedHotels((current) => (current.includes(hotelName) ? current.filter((item) => item !== hotelName) : [...current, hotelName]));
+  return (
+    <div>
+      <div className="relative">
+        <svg
+          viewBox="0 0 24 24"
+          className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9aa3b5]"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+        </svg>
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setShown(PAGE);
+          }}
+          placeholder="Search places by name, town or type, e.g. Sigiriya, beach, Kandy"
+          aria-label="Search places"
+          className={`${inputClass} pl-11`}
+        />
+      </div>
 
-  const saveTrip = () => {
-    saveItinerary({
-      id: existing?.id ?? crypto.randomUUID(),
-      name: name.trim() || 'Untitled itinerary',
-      timing,
-      startDate: timing === 'exact' ? startDate : '',
-      endDate: timing === 'exact' ? endDate : '',
-      inSriLanka,
-      clusters,
-      hotels: addedHotels,
-      savedAt: Date.now(),
+      {needle ? (
+        <p className="mt-4 text-xs text-[#6d7280]">
+          {results.length} place{results.length === 1 ? '' : 's'} found for “{query.trim()}”
+        </p>
+      ) : (
+        <p className="mt-3 text-xs text-[#6d7280]">Type a place, town or type of trip to see matching places.</p>
+      )}
+
+      {!needle ? null : results.length === 0 ? (
+        <p className="mt-3 rounded-2xl bg-[#f3f6fc] px-4 py-8 text-center text-sm text-[#6d7280]">No places match your search.</p>
+      ) : (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {results.slice(0, shown).map((place) => {
+            const isSelected = selected.includes(Number(place.id));
+            return (
+              <article
+                key={place.id}
+                className={[
+                  'overflow-hidden rounded-2xl border bg-white transition',
+                  isSelected ? 'border-[#0b6b3a] ring-1 ring-[#0b6b3a]' : 'border-[#dfe8f4] hover:shadow-[0_14px_34px_rgba(0,26,67,0.1)]',
+                ].join(' ')}
+              >
+                <Link href={`/locations/place/${place.id}`} className="block w-full text-left" aria-label={`View ${place.name}`}>
+                  <img src={place.image} alt="" className="h-32 w-full object-cover" />
+                </Link>
+                <div className="px-3.5 pb-3.5 pt-3">
+                  <p className="truncate text-sm font-black text-[#001a43]">{place.name}</p>
+                  <p className="truncate text-xs text-[#6d7280]">
+                    {areaOf(place)}
+                    {place.categories[0] ? ` · ${place.categories[0].name}` : ''}
+                  </p>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <Link
+                      href={`/locations/place/${place.id}`}
+                      className="rounded-full border border-[#dfe7f5] px-3.5 py-1.5 text-xs font-semibold text-[#001a43] transition hover:bg-[#f4f8ff]"
+                    >
+                      View
+                    </Link>
+                    {addButton(place)}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {results.length > shown ? (
+        <div className="mt-4 text-center">
+          <button
+            type="button"
+            onClick={() => setShown((count) => count + PAGE)}
+            className="rounded-full border border-[#dfe7f5] bg-white px-5 py-2 text-xs font-semibold text-[#001a43] transition hover:bg-[#f4f8ff]"
+          >
+            Show more places ({results.length - shown})
+          </button>
+        </div>
+      ) : null}
+
+      <div className="mt-7 rounded-2xl border border-[#dfe8f4] bg-[#f8fafd] p-5">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="text-base font-black tracking-[-0.02em] text-[#001a43]">Your places ({chosen.length})</h3>
+          <p className="text-xs text-[#6d7280]">In the order you added them. The route sorts them for you.</p>
+        </div>
+
+        {chosen.length === 0 ? (
+          <p className="mt-3 rounded-xl border border-dashed border-[#c9d5ea] bg-white px-4 py-6 text-center text-sm text-[#6d7280]">
+            No places added yet. Search above and tap <span className="font-semibold text-[#001a43]">+ Add</span>.
+          </p>
+        ) : (
+          <ol className="mt-3 space-y-2.5">
+            {chosen.map((place, index) => (
+              <li key={place.id} className="flex items-center gap-3 rounded-xl border border-[#e6ecf5] bg-white p-2.5">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#001a43] text-xs font-black text-white">
+                  {index + 1}
+                </span>
+                <Link href={`/locations/place/${place.id}`} className="shrink-0" aria-label={`View ${place.name}`}>
+                  <img src={place.image} alt="" className="h-12 w-12 rounded-lg object-cover" />
+                </Link>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-[#001a43]">{place.name}</p>
+                  <p className="truncate text-xs text-[#6d7280]">{areaOf(place)}</p>
+                </div>
+                <Link
+                  href={`/locations/place/${place.id}`}
+                  className="rounded-full px-2.5 py-1 text-xs font-semibold text-[#0d4abe] hover:bg-[#eef3fb]"
+                >
+                  View
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => onToggle(Number(place.id))}
+                  aria-label={`Remove ${place.name}`}
+                  className="rounded-full px-2.5 py-1 text-xs font-semibold text-[#c4161c] hover:bg-[#fff1f1]"
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[]; initial: Initial }) {
+  const router = useRouter();
+  const known = new Set(places.map((place) => Number(place.id)));
+
+  const [name, setName] = useState(initial.name);
+  const [days, setDays] = useState(initial.days);
+  const [timing, setTiming] = useState<'exact' | 'flexible'>(initial.timing ?? (initial.startDate ? 'exact' : 'flexible'));
+  const [startDate, setStartDate] = useState(initial.startDate ?? '');
+  const tripDate = timing === 'exact' ? startDate : '';
+  const [start, setStart] = useState<StartPoint | null>(initial.start);
+  const [selected, setSelected] = useState<number[]>(() => initial.locationIds.filter((id) => known.has(id)));
+  const [hotelChoices, setHotelChoices] = useState<HotelChoices>(initial.hotelChoices);
+  const [plan, setPlan] = useState<TripPlan | null>(initial.plan ?? null);
+  const [view, setView] = useState<'plan' | 'route'>(initial.plan ? 'route' : 'plan');
+  const [busy, setBusy] = useState<'optimize' | 'save' | null>(null);
+  const [error, setError] = useState('');
+
+  // Kept so the plan survives a visit to a place page and back.
+  useEffect(() => {
+    writeWorkingTrip({ name, timing, days, startDate, start, locationIds: selected, hotelChoices, editId: initial.editId });
+  }, [name, timing, days, startDate, start, selected, hotelChoices, initial.editId]);
+
+  const hasProgress = Boolean(name.trim() || start || selected.length);
+  const startOver = () => {
+    if (!window.confirm('Clear this plan and start again?')) return;
+    setName('');
+    setTiming('flexible');
+    setDays(5);
+    setStartDate('');
+    setStart(null);
+    setSelected([]);
+    setHotelChoices({});
+    setPlan(null);
+    setError('');
+  };
+
+  const missing = [
+    name.trim().length < 2 ? 'a trip name' : null,
+    timing === 'exact' && !startDate ? 'a start date' : null,
+    start ? null : 'a starting point',
+    selected.length ? null : 'at least one place',
+  ].filter(Boolean);
+
+  const toggle = (id: number) =>
+    setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+
+  const tripDays = timing === 'exact' ? days : undefined;
+
+  const input = (): TripInput => ({
+    name: name.trim(),
+    days: tripDays,
+    startDate: tripDate,
+    start: start!,
+    locationIds: selected,
+    hotelChoices,
+  });
+
+  const optimize = async () => {
+    if (missing.length) return;
+    setBusy('optimize');
+    setError('');
+    try {
+      const next = await optimizeTrip({
+        start: start!,
+        locationIds: selected,
+        days: tripDays,
+      });
+      // Keep a stay only if the same cluster still offers it.
+      setHotelChoices((current) =>
+        Object.fromEntries(
+          Object.entries(current).filter(([index, hotelId]) => next.clusters[Number(index)]?.hotels.some((hotel) => hotel.id === hotelId)),
+        ),
+      );
+      setPlan(next);
+      setView('route');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (caught) {
+      setError(getErrorMessage(caught));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const save = async () => {
+    if (!getToken('tourist')) {
+      saveDraft({ ...input(), editId: initial.editId });
+      router.push(`/auth/login?next=${encodeURIComponent('/trip-plan?resume=1')}`);
+      return;
+    }
+    setBusy('save');
+    setError('');
+    try {
+      const saved = initial.editId ? await updateItinerary(initial.editId, input()) : await createItinerary(input());
+      clearDraft();
+      clearWorkingTrip();
+      router.push(`/customer/profile/itinerary/${saved.id}`);
+    } catch (caught) {
+      setError(getErrorMessage(caught));
+      setBusy(null);
+    }
+  };
+
+  const chooseHotel = (clusterIndex: number, hotelId: string | null) =>
+    setHotelChoices((current) => {
+      const next = { ...current };
+      if (hotelId) next[clusterIndex] = hotelId;
+      else delete next[clusterIndex];
+      return next;
     });
-    router.push('/customer/profile/itinerary');
-  };
 
-  if (view === 'route') {
+  const daysField = (
+    <div>
+      <p className={labelClass}>Number of days</p>
+      <div className="flex items-center rounded-xl border border-[#dfe7f5] bg-[#f3f6fc]">
+        <button
+          type="button"
+          aria-label="Fewer days"
+          onClick={() => setDays((value) => Math.max(1, value - 1))}
+          className="h-[46px] w-11 text-lg font-bold text-[#001a43] disabled:opacity-40"
+          disabled={days <= 1}
+        >
+          −
+        </button>
+        <input
+          aria-label="Number of days"
+          type="number"
+          min={1}
+          max={MAX_TRIP_DAYS}
+          value={days}
+          onChange={(event) => setDays(Math.min(MAX_TRIP_DAYS, Math.max(1, Number(event.target.value) || 1)))}
+          className="w-12 bg-transparent text-center text-base font-black text-[#001a43] outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+        />
+        <button
+          type="button"
+          aria-label="More days"
+          onClick={() => setDays((value) => Math.min(MAX_TRIP_DAYS, value + 1))}
+          className="h-[46px] w-11 text-lg font-bold text-[#001a43] disabled:opacity-40"
+          disabled={days >= MAX_TRIP_DAYS}
+        >
+          +
+        </button>
+      </div>
+    </div>
+  );
+
+  const errorBox = error ? (
+    <p className="mt-4 rounded-xl border border-[#f5c2c4] bg-[#fff1f1] px-4 py-3 text-sm font-semibold text-[#b3141a]">{error}</p>
+  ) : null;
+
+  if (view === 'route' && plan) {
     const saveButton = (
       <button
         type="button"
-        onClick={saveTrip}
-        className="btn-primary inline-flex items-center justify-center gap-2 rounded-full px-7 py-3 text-sm font-bold text-white shadow-[0_18px_42px_rgba(0,26,67,0.2)] transition hover:text-white"
+        onClick={save}
+        disabled={busy !== null}
+        className="btn-primary inline-flex items-center justify-center gap-2 rounded-full px-7 py-3 text-sm font-bold text-white shadow-[0_18px_42px_rgba(0,26,67,0.2)] transition hover:text-white disabled:opacity-60"
       >
-        Save Itinerary
+        {busy === 'save' ? 'Saving…' : initial.editId ? 'Save changes' : 'Save itinerary'}
       </button>
     );
 
     return (
       <div>
         <span className="inline-flex rounded-full border border-[#dfe8f4] bg-white px-3 py-1 text-[0.68rem] font-bold uppercase tracking-[0.16em] text-[#a28116]">
-          Transit efficiency optimization
+          Optimized route
         </span>
-
         <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-4xl font-black tracking-[-0.06em] text-[#001a43] md:text-5xl">Optimized Route Clusters</h1>
+            <h1 className="text-4xl font-black tracking-[-0.06em] text-[#001a43] md:text-5xl">{name.trim()}</h1>
             <p className="mt-3 max-w-xl text-base text-[#48566d]">
-              Geographically sequenced travel clusters designed to minimize transit times and eliminate backtrack driving.
+              The shortest order through your places, grouped into clusters you can explore from one base.
             </p>
           </div>
           <div className="flex gap-3">
@@ -161,21 +617,18 @@ function TripPlannerForm({ editId, places }: { editId?: string; places: Place[] 
             {saveButton}
           </div>
         </div>
+        {errorBox}
 
         <div className="mt-8">
-          <RouteClusters
-            startLabel={startPoint.label}
-            startTag={startPoint.tag}
-            clusters={clusters}
-            addedHotels={addedHotels}
-            onToggleHotel={toggleHotel}
-          />
+          <RouteView plan={plan} startDate={tripDate} hotelChoices={hotelChoices} onChooseHotel={chooseHotel} />
         </div>
 
-        <div className="mt-10 flex flex-col items-center gap-3 border-t border-[#dfe8f4] pt-8">
+        <div className="mt-6 flex flex-col items-center gap-3 border-t border-[#dfe8f4] pt-8">
           {saveButton}
           <p className="text-xs text-[#6d7280]">
-            All {clusters.length + 1} route clusters will be archived to your EVOLANKA account
+            {getToken('tourist')
+              ? 'Saved to My Itinerary in your EVOLANKA account.'
+              : 'You will be asked to sign in first. Your plan is kept.'}
           </p>
         </div>
       </div>
@@ -183,270 +636,189 @@ function TripPlannerForm({ editId, places }: { editId?: string; places: Place[] 
   }
 
   return (
-    <div>
-      <h1 className="text-4xl font-black tracking-[-0.06em] text-[#001a43] md:text-5xl">
-        {existing ? 'Edit Your Itinerary' : 'Build Your Sri Lankan Adventure'}
-      </h1>
-      <p className="mt-3 text-base text-[#48566d]">Map out your journey across the pearl of the Indian Ocean.</p>
+    <div className="pb-28">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h1 className="text-4xl font-black tracking-[-0.06em] text-[#001a43] md:text-5xl">
+          {initial.editId ? 'Edit Your Itinerary' : 'Plan Your Sri Lanka Trip'}
+        </h1>
+        {hasProgress && !initial.editId ? (
+          <button
+            type="button"
+            onClick={startOver}
+            className="mt-2 rounded-full border border-[#dfe7f5] bg-white px-4 py-2 text-xs font-semibold text-[#4e5568] transition hover:text-[#c4161c]"
+          >
+            Start over
+          </button>
+        ) : null}
+      </div>
+      <p className="mt-3 text-base text-[#48566d]">
+        Pick the places you want to see in any order. We build the shortest route, the clusters to stay in and the stays nearby.
+      </p>
 
-      <section className={`${cardClass} mt-8 p-6`}>
-        <label htmlFor="trip-name" className={labelClass}>
-          Itinerary Name
-        </label>
-        <input id="trip-name" value={name} onChange={(event) => setName(event.target.value)} className={inputClass} />
-
-        <p className={`${labelClass} mt-5`}>Trip Timing</p>
-        <div className="inline-flex rounded-full border border-[#dfe7f5] bg-[#f3f6fc] p-1">
-          {(['exact', 'flexible'] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => setTiming(option)}
-              className={[
-                'rounded-full px-5 py-2 text-sm font-semibold transition',
-                timing === option ? 'bg-[#001a43] text-white' : 'text-[#4e5568] hover:text-[#001a43]',
-              ].join(' ')}
-            >
-              {option === 'exact' ? 'Exact Time Period' : 'Flexible'}
-            </button>
-          ))}
-        </div>
-
-        {timing === 'exact' ? (
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <div>
-              <label htmlFor="start-date" className={labelClass}>
-                Start Date
-              </label>
-              <input id="start-date" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className={inputClass} />
-            </div>
-            <div>
-              <label htmlFor="end-date" className={labelClass}>
-                End Date
-              </label>
-              <input id="end-date" type="date" min={startDate} value={endDate} onChange={(event) => setEndDate(event.target.value)} className={inputClass} />
-            </div>
+      <div className="mt-8 space-y-6">
+        <Step n={1} title="Trip details">
+          <div>
+            <label htmlFor="trip-name" className={labelClass}>
+              Itinerary name
+            </label>
+            <input
+              id="trip-name"
+              value={name}
+              maxLength={80}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="e.g. Southern Coast Escape"
+              className={inputClass}
+            />
           </div>
-        ) : (
-          <p className="mt-5 rounded-xl bg-[#f3f6fc] px-4 py-3 text-sm text-[#566277]">
-            No fixed dates. We will suggest the best order of stops and the ideal season for them.
-          </p>
-        )}
-      </section>
 
-      <div className="mt-8 flex gap-5">
-        <StepBadge n={1} />
-        <section className={`${cardClass} flex-1 p-6`}>
-          <p className="text-[0.7rem] font-bold uppercase tracking-[0.14em] text-[#a28116]">Starting point setup</p>
-          <h2 className="mt-1 text-xl font-black tracking-[-0.03em] text-[#001a43]">Are you currently in Sri Lanka?</h2>
-
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            {[
-              { value: true, title: 'Yes, in Sri Lanka', note: 'Use current live location (GPS)' },
-              { value: false, title: 'No, arriving from abroad', note: 'Start at CMB Airport (Katunayake)' },
-            ].map((option) => {
-              const active = inSriLanka === option.value;
-              return (
+          <div className="mt-5">
+            <p className={labelClass}>Trip dates</p>
+            <div className="inline-flex rounded-full border border-[#dfe7f5] bg-[#f3f6fc] p-1" role="radiogroup" aria-label="Trip dates">
+              {(
+                [
+                  ['exact', 'Exact dates'],
+                  ['flexible', 'Flexible'],
+                ] as const
+              ).map(([value, label]) => (
                 <button
-                  key={option.title}
+                  key={value}
                   type="button"
-                  onClick={() => setInSriLanka(option.value)}
+                  role="radio"
+                  aria-checked={timing === value}
+                  onClick={() => setTiming(value)}
                   className={[
-                    'flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition',
-                    active ? 'border-[#001a43] bg-[#f3f6fc]' : 'border-[#dfe7f5] bg-white hover:bg-[#f8fafd]',
+                    'rounded-full px-5 py-2 text-sm font-semibold transition',
+                    timing === value ? 'bg-[#001a43] text-white shadow-sm' : 'text-[#4e5568] hover:text-[#001a43]',
                   ].join(' ')}
                 >
-                  <span>
-                    <span className="block text-sm font-bold text-[#001a43]">{option.title}</span>
-                    <span className="block text-xs text-[#6d7280]">{option.note}</span>
-                  </span>
-                  <span
-                    className={[
-                      'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
-                      active ? 'border-[#001a43] bg-[#001a43]' : 'border-[#c9d5ea]',
-                    ].join(' ')}
-                  >
-                    {active ? <span className="h-2 w-2 rounded-full bg-white" /> : null}
-                  </span>
+                  {label}
                 </button>
-              );
-            })}
-          </div>
+              ))}
+            </div>
 
-          <div className="mt-4 rounded-xl border border-[#dfe8f4] bg-[#f8fafd] px-5 py-4">
-            <p className="text-[0.7rem] font-bold uppercase tracking-[0.1em] text-[#0b6b3a]">
-              {inSriLanka ? 'Live geolocation detected' : 'Arrival airport'}
-            </p>
-            <p className="mt-1 text-xl font-black tracking-[-0.03em] text-[#001a43]">
-              {inSriLanka ? 'Colombo Fort (Western Province)' : 'Bandaranaike International Airport (CMB)'}
-            </p>
-            <p className="mt-1 text-xs text-[#6d7280]">
-              {inSriLanka ? 'Current coordinates: 6.9344° N, 79.8428° E · Ready for route optimization' : 'Katunayake · Gampaha District'}
-            </p>
-          </div>
-        </section>
-      </div>
-
-      <div className="mt-8 flex gap-5">
-        <StepBadge n={2} last />
-        <div className="min-w-0 flex-1 space-y-5">
-          {stops.map((stop, index) => {
-            const searched = stop.submitted.trim().length > 0;
-            const results = searchPlaces(places, stop.submitted);
-            const isLast = index === stops.length - 1;
-
-            return (
-              <section key={stop.key} ref={isLast ? lastStopRef : undefined} className={`${cardClass} p-6`}>
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-[0.7rem] font-bold uppercase tracking-[0.14em] text-[#a28116]">Stop {index + 1}</p>
-                  {stops.length > 1 || stop.place ? (
-                    <button
-                      type="button"
-                      onClick={() => removeStop(stop.key)}
-                      className="text-xs font-semibold text-[#c4161c] hover:underline"
-                    >
-                      Remove stop
-                    </button>
-                  ) : null}
+            {timing === 'exact' ? (
+              <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_auto_1fr] md:max-w-3xl">
+                <div>
+                  <label htmlFor="start-date" className={labelClass}>
+                    Start date
+                  </label>
+                  <input
+                    id="start-date"
+                    type="date"
+                    min={today()}
+                    value={startDate}
+                    onChange={(event) => setStartDate(event.target.value)}
+                    className={inputClass}
+                  />
                 </div>
+                {daysField}
+                <div>
+                  <p className={labelClass}>End date</p>
+                  <p className="flex h-[46px] items-center rounded-xl border border-dashed border-[#dfe7f5] px-4 text-sm font-semibold text-[#001a43]">
+                    {startDate ? endDateOf(startDate, days) : <span className="font-normal text-[#9aa3b5]">Pick a start date</span>}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-4 rounded-xl bg-[#f3f6fc] px-4 py-3 text-sm text-[#566277]">
+                No fixed dates. We work out how many days your places need and lay the plan out as Day 1, Day 2 and so on.
+              </p>
+            )}
+          </div>
+        </Step>
 
-                {stop.place ? (
-                  <div className="mt-3 flex flex-wrap items-center gap-4 rounded-xl border border-[#dfe8f4] bg-[#f8fafd] p-3">
-                    <img src={stop.place.image} alt={stop.place.name} className="h-16 w-16 shrink-0 rounded-lg object-cover" />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-base font-black text-[#001a43]">{stop.place.name}</h3>
-                      <p className="mt-0.5 text-xs text-[#6d7280]">{areaOf(stop.place)}</p>
-                      <p className="mt-1 line-clamp-1 text-xs text-[#566277]">{stop.place.shortDescription}</p>
-                    </div>
-                    <div className="flex shrink-0 gap-2">
-                      <Link
-                        href={`/locations/place/${stop.place.id}`}
-                        className="rounded-lg border border-[#dfe7f5] bg-white px-3 py-2 text-xs font-semibold text-[#001a43] transition hover:bg-[#f4f8ff]"
-                      >
-                        View Details
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => updateStop(stop.key, { place: null })}
-                        className="rounded-lg border border-[#dfe7f5] bg-white px-3 py-2 text-xs font-semibold text-[#001a43] transition hover:bg-[#f4f8ff]"
-                      >
-                        Change
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <form
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        updateStop(stop.key, { submitted: stop.query });
-                      }}
-                      className="mt-3 flex flex-col gap-3 sm:flex-row"
-                    >
-                      <input
-                        value={stop.query}
-                        onChange={(event) => updateStop(stop.key, { query: event.target.value })}
-                        placeholder="Search EVOLANKA locations, e.g. Sigiriya, beach, Kandy"
-                        aria-label={`Search locations for stop ${index + 1}`}
-                        className={inputClass}
-                      />
-                      <button type="submit" className="btn-primary rounded-xl px-6 py-3 text-sm font-bold text-white transition hover:text-white">
-                        Search
-                      </button>
-                    </form>
+        <Step n={2} title="Where does your journey start?" note="Your arrival airport, the town you are in, or your live location.">
+          <StartPicker towns={towns} value={start} onChange={setStart} />
+        </Step>
 
-                    {searched ? (
-                      <div className="mt-3 flex items-center justify-between text-xs text-[#6d7280]">
-                        <span>Searching verified EVOLANKA database for "{stop.submitted.trim()}"</span>
-                        <span>
-                          {results.length} {results.length === 1 ? 'match' : 'matches'} found
-                        </span>
-                      </div>
-                    ) : (
-                      <p className="mt-3 text-xs text-[#6d7280]">Search a place, city, province or category to see matching EVOLANKA locations.</p>
-                    )}
-
-                    {searched ? (
-                    <div className="mt-4 rounded-2xl border border-[#dfe8f4] bg-[#f8fafd] p-4">
-                      <p className="text-[0.7rem] font-bold uppercase tracking-[0.1em] text-[#001a43]">Verified EVOLANKA locations</p>
-
-                      <div className="mt-3 max-h-[22rem] space-y-3 overflow-y-auto pr-1">
-                        {results.length === 0 ? (
-                          <p className="py-6 text-center text-sm text-[#6d7280]">No locations match your search.</p>
-                        ) : null}
-
-                        {results.map((place) => {
-                          const taken = chosenIds.includes(place.id);
-                          return (
-                            <article key={place.id} className="flex flex-wrap items-center gap-4 rounded-xl border border-[#dfe8f4] bg-white p-3">
-                              <img src={place.image} alt={place.name} className="h-14 w-14 shrink-0 rounded-lg object-cover" />
-
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <h3 className="text-sm font-black text-[#001a43]">{place.name}</h3>
-                                  <span className="rounded-full bg-[#fbf3d9] px-2 py-0.5 text-[0.62rem] font-bold uppercase text-[#8a6d0f]">
-                                    {place.categories.map((item) => item.name).join(', ')}
-                                  </span>
-                                </div>
-                                <p className="mt-0.5 text-xs text-[#6d7280]">{areaOf(place)}</p>
-                                <p className="mt-1 line-clamp-1 text-xs text-[#566277]">{place.shortDescription}</p>
-                              </div>
-
-                              <div className="flex shrink-0 gap-2">
-                                <Link
-                                  href={`/locations/place/${place.id}`}
-                                  className="rounded-lg border border-[#dfe7f5] bg-white px-3 py-2 text-xs font-semibold text-[#001a43] transition hover:bg-[#f4f8ff]"
-                                >
-                                  View Details
-                                </Link>
-                                <button
-                                  type="button"
-                                  disabled={taken}
-                                  onClick={() => updateStop(stop.key, { place })}
-                                  className="btn-primary rounded-lg px-3 py-2 text-xs font-bold text-white transition hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                  {taken ? 'Added' : '+ Add to Itinerary'}
-                                </button>
-                              </div>
-                            </article>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    ) : null}
-                  </>
-                )}
-              </section>
-            );
-          })}
-        </div>
+        <Step n={3} title="Places you want to visit" note="Select as many as you like, in any order. The route is worked out for you.">
+          <PlacePicker places={places} selected={selected} onToggle={toggle} />
+        </Step>
       </div>
 
-      <div className="mx-auto mt-10 flex max-w-sm flex-col gap-3">
-        <button
-          type="button"
-          disabled={chosenIds.length < 2}
-          onClick={optimizeRoute}
-          className="btn-primary rounded-full px-6 py-3.5 text-sm font-bold text-white shadow-[0_18px_42px_rgba(0,26,67,0.2)] transition hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          Optimize Route
-        </button>
-        <button
-          type="button"
-          onClick={addStop}
-          className="rounded-full border-2 border-dashed border-[#c9d5ea] px-6 py-3 text-sm font-bold text-[#001a43] transition hover:bg-[#f4f8ff]"
-        >
-          + Add More Stops
-        </button>
+      {errorBox}
+
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#dfe8f4] bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-[1100px] flex-wrap items-center justify-between gap-3 px-6 py-3.5 md:px-12">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm text-[#6d7280]">
+              <span className="font-bold text-[#001a43]">
+                {selected.length} place{selected.length === 1 ? '' : 's'}
+              </span>{' '}
+              · {tripDays ? `${tripDays} day${tripDays === 1 ? '' : 's'}` : 'flexible days'}
+              {start ? ` · from ${start.name}` : ''}
+              {missing.length ? ` · add ${missing.join(', ')}` : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={optimize}
+            disabled={missing.length > 0 || busy !== null}
+            className="btn-primary shrink-0 rounded-full px-7 py-3 text-sm font-bold text-white shadow-[0_18px_42px_rgba(0,26,67,0.2)] transition hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {busy === 'optimize' ? 'Optimizing…' : 'Optimize Route'}
+          </button>
+        </div>
       </div>
     </div>
   );
 }
 
-export default function TripPlanner({ editId }: { editId?: string }) {
+export default function TripPlanner({ editId, resume }: { editId?: string; resume?: boolean }) {
   const { places, failed } = usePlaces();
+  const [setup, setSetup] = useState<{
+    towns: Town[];
+    initial: Initial;
+  } | null>(null);
+  const [error, setError] = useState('');
 
-  if (failed) return <p className="py-20 text-center text-sm text-[#6d7280]">Could not load locations. Please try again shortly.</p>;
-  if (!places) return <p className="py-20 text-center text-sm text-[#6d7280]">Loading planner…</p>;
-  return <TripPlannerForm editId={editId} places={places} />;
+  useEffect(() => {
+    let alive = true;
+    const draft = resume ? readDraft() : null;
+    const load = async (): Promise<{ towns: Town[]; initial: Initial }> => {
+      const towns = await fetchTowns();
+      // Back from sign-in with an unsaved plan: show its route again, ready to save.
+      if (draft) {
+        const plan = await optimizeTrip({
+          start: draft.start,
+          locationIds: draft.locationIds,
+          days: draft.days,
+        });
+        return { towns, initial: { ...draft, days: draft.days ?? plan.days, plan } };
+      }
+      // Back from a place page: carry on with the plan in progress.
+      const working = readWorkingTrip();
+      if (working && working.editId === (editId ? Number(editId) : undefined)) return { towns, initial: working };
+      if (!editId) return { towns, initial: blank };
+      if (!getToken('tourist')) throw new Error('Sign in to edit this itinerary.');
+      const saved = await fetchItinerary(editId);
+      return {
+        towns,
+        initial: {
+          editId: saved.id,
+          name: saved.name,
+          days: saved.days,
+          startDate: saved.startDate ?? '',
+          start: saved.start,
+          locationIds: saved.locationIds,
+          hotelChoices: saved.hotelChoices,
+        },
+      };
+    };
+    load()
+      .then((result) => alive && setSetup(result))
+      .catch(
+        (caught: unknown) =>
+          alive && setError(caught instanceof Error && !('isAxiosError' in caught) ? caught.message : getErrorMessage(caught)),
+      );
+    return () => {
+      alive = false;
+    };
+  }, [editId, resume]);
+
+  if (failed || error) {
+    return <p className="py-20 text-center text-sm text-[#6d7280]">{error || 'Could not load locations. Please try again shortly.'}</p>;
+  }
+  if (!places || !setup) return <p className="py-20 text-center text-sm text-[#6d7280]">Loading planner…</p>;
+  return <PlannerForm places={places} towns={setup.towns} initial={setup.initial} />;
 }

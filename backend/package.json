@@ -17,7 +17,9 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "seed:locations": "ts-node --transpile-only -O '{\"module\":\"commonjs\",\"moduleResolution\":\"node\",\"resolvePackageJsonExports\":false,\"resolvePackageJsonImports\":false,\"resolveJsonModule\":true,\"esModuleInterop\":true}' prisma/seed-locations.ts",
+    "seed:location-photos": "ts-node --transpile-only -O '{\"module\":\"commonjs\",\"moduleResolution\":\"node\",\"resolvePackageJsonExports\":false,\"resolvePackageJsonImports\":false,\"resolveJsonModule\":true,\"esModuleInterop\":true}' prisma/seed-location-photos.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

@@ -33,6 +33,7 @@ model Tourist {
   guideReviews   GuideReview[]
   rentalBookings RentalBooking[]
   rentalReviews  RentalReview[]
+  itineraries    Itinerary[]
 
   // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
   accountStatus       AccountStatus @default(ACTIVE)
@@ -684,4 +685,25 @@ model ModerationNotice {
 
   @@index([touristId])
   @@index([providerId])
+}
+
+// A tourist's saved trip: the inputs plus the route computed from them when it was saved.
+model Itinerary {
+  itineraryId  Int       @id @default(autoincrement())
+  touristId    Int
+  tourist      Tourist   @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  name         String
+  days         Int
+  startDate    DateTime? @db.Date
+  startName    String
+  startLat     Float
+  startLng     Float
+  locationIds  Int[]
+  // Cluster index (as a string) -> chosen stay id
+  hotelChoices Json      @default("{}")
+  plan         Json
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([touristId])
 }
