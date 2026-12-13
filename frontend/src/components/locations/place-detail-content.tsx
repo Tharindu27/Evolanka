@@ -140,29 +140,16 @@ export default function PlaceDetailContent({ place, backHref = '/locations' }: P
 
   return (
     <div className="space-y-6">
-      {/* ── Back + breadcrumb ── */}
-      <nav className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500" aria-label="Breadcrumb">
+      {/* ── Back ── */}
+      <div>
         <Link
           href={backHref}
-          className="mr-2 inline-flex items-center gap-1 rounded-full border border-[#dce3f1] bg-white px-3 py-1.5 font-semibold text-[#001a43] shadow-xs transition hover:bg-[#eef3ff]"
+          className="inline-flex items-center gap-1 rounded-full border border-[#dce3f1] bg-white px-3 py-1.5 text-xs font-semibold text-[#001a43] shadow-xs transition hover:bg-[#eef3ff]"
         >
           <Icon name="arrow_back" className="text-base" />
           Back
         </Link>
-        <Link href="/locations" className="hover:text-[#001a43]">
-          Locations
-        </Link>
-        {province ? (
-          <>
-            <Icon name="chevron_right" className="text-sm text-slate-300" />
-            <Link href={`/locations/province/${province.id}`} className="hover:text-[#001a43]">
-              {province.name}
-            </Link>
-          </>
-        ) : null}
-        <Icon name="chevron_right" className="text-sm text-slate-300" />
-        <span className="text-[#001a43]">{place.name}</span>
-      </nav>
+      </div>
 
       {/* ── Header ── */}
       <header className="space-y-3">
