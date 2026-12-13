@@ -71,7 +71,7 @@ export function AdminSessionProvider({ children }: { children: React.ReactNode }
 
   if (!value) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0a101d] text-sm font-semibold text-[#f8fbff]" role="status">
+      <div className="flex min-h-screen items-center justify-center admin-theme bg-surface text-sm font-semibold text-on-surface" role="status">
         Verifying admin session…
       </div>
     );

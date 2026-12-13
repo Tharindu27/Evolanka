@@ -9,7 +9,7 @@ interface KpiCardProps {
 
 const accentClass = {
   navy: "bg-primary/10 text-primary border-primary/20",
-  gold: "bg-[#b08d1f]/12 text-[#ffd977] border-[#b08d1f]/20",
+  gold: "bg-[#b08d1f]/12 text-[#8a6a0c] border-[#b08d1f]/20",
   blue: "bg-[#003d9b]/10 text-tertiary border-[#003d9b]/20",
   emerald: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
   red: "bg-red-500/10 text-red-600 border-red-500/20",

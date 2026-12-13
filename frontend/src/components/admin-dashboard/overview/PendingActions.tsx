@@ -18,7 +18,7 @@ export default function PendingActions() {
       title="Pending Actions"
       subtitle="Items waiting for admin approval"
       action={
-        <span className="rounded-full bg-[#c9a227]/15 px-3 py-1 text-xs font-extrabold text-[#ffd977]">
+        <span className="rounded-full bg-[#c9a227]/15 px-3 py-1 text-xs font-extrabold text-[#8a6a0c]">
           {total} pending
         </span>
       }
@@ -30,7 +30,7 @@ export default function PendingActions() {
             href={`/dashboard/admin/${item.href}`}
             className="group flex items-center gap-4 p-5 transition hover:bg-surface-container sm:px-6"
           >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#c9a227]/15 text-[#ffd977]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#c9a227]/15 text-[#8a6a0c]">
               <span className="material-symbols-outlined text-[22px]" aria-hidden="true">{item.icon}</span>
             </span>
             <span className="min-w-0 flex-1">

@@ -85,9 +85,9 @@ export default function LocationRequests() {
           />
         </div>
         {notice ? (
-          <p role="status" className={`border-b border-outline-variant px-5 py-3 text-xs font-semibold sm:px-6 ${notice.tone === "ok" ? "text-emerald-400" : "text-rose-400"}`}>{notice.text}</p>
+          <p role="status" className={`border-b border-outline-variant px-5 py-3 text-xs font-semibold sm:px-6 ${notice.tone === "ok" ? "text-emerald-700" : "text-rose-600"}`}>{notice.text}</p>
         ) : null}
-        {locationsError ? <p role="alert" className="border-b border-outline-variant px-5 py-3 text-xs font-semibold text-rose-400 sm:px-6">{locationsError}</p> : null}
+        {locationsError ? <p role="alert" className="border-b border-outline-variant px-5 py-3 text-xs font-semibold text-rose-600 sm:px-6">{locationsError}</p> : null}
         <TableShell
           headers={["Location name", "Submitted by", "Type", "Status", "Action"]}
           isEmpty={rows.length === 0}

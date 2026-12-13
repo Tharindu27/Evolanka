@@ -1,10 +1,10 @@
 type Tone = "success" | "warning" | "danger" | "info" | "neutral";
 
 const toneClass: Record<Tone, string> = {
-  success: "bg-emerald-500/10 text-emerald-400 border-emerald-500/25",
-  warning: "bg-[#c9a227]/12 text-[#ffd977] border-[#c9a227]/30",
-  danger: "bg-rose-500/10 text-rose-400 border-rose-500/25",
-  info: "bg-[#003d9b]/10 text-[#8cb5ff] border-[#003d9b]/25",
+  success: "bg-emerald-500/10 text-emerald-700 border-emerald-500/25",
+  warning: "bg-[#c9a227]/12 text-[#8a6a0c] border-[#c9a227]/30",
+  danger: "bg-rose-500/10 text-rose-600 border-rose-500/25",
+  info: "bg-[#003d9b]/10 text-[#0b4fb3] border-[#003d9b]/25",
   neutral: "bg-outline/10 text-on-surface-variant border-outline/25",
 };
 

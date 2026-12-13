@@ -135,7 +135,7 @@ export default function SocialMediaManager() {
 
   if (!overview) {
     return loadError ? (
-      <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-300">
+      <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-600">
         {loadError}{" "}
         <button type="button" onClick={() => void load()} className="font-bold underline">Try again</button>
       </div>
@@ -147,7 +147,7 @@ export default function SocialMediaManager() {
   return (
     <>
       {actionError ? (
-        <p role="alert" className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{actionError}</p>
+        <p role="alert" className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-600">{actionError}</p>
       ) : null}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
@@ -194,11 +194,11 @@ export default function SocialMediaManager() {
                     <div className="min-w-0">
                       <p className="truncate font-bold text-on-surface">{author.name}</p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-black tracking-wide ${author.role === "tourist" ? "bg-[#003d9b]/15 text-[#8cb5ff]" : "bg-[#c9a227]/15 text-[#ffd977]"}`}>
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-black tracking-wide ${author.role === "tourist" ? "bg-[#003d9b]/15 text-[#0b4fb3]" : "bg-[#c9a227]/15 text-[#8a6a0c]"}`}>
                           {author.role.toUpperCase()}
                         </span>
                         <span className="font-mono text-[11px]">{userIdOf(author)}</span>
-                        {warnings > 0 ? <span className="text-[11px] text-[#ffd977]">{warnings}x warned</span> : null}
+                        {warnings > 0 ? <span className="text-[11px] text-[#8a6a0c]">{warnings}x warned</span> : null}
                       </div>
                     </div>
                   </div>
@@ -223,7 +223,7 @@ export default function SocialMediaManager() {
                 <td>
                   <p className="whitespace-nowrap">{post.likes} likes · {post.comments} comments</p>
                   {reports.length > 0 ? (
-                    <span className="mt-1.5 inline-block rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-400">
+                    <span className="mt-1.5 inline-block rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-600">
                       {reports.length} {reports.length === 1 ? "report" : "reports"}
                     </span>
                   ) : (

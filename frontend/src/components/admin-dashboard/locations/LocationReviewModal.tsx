@@ -90,7 +90,7 @@ export default function LocationReviewModal({ location, onClose, onApprove, onRe
         </div>
 
         {location.status === "REJECTED" && location.rejectionReason ? (
-          <p className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-xs text-rose-300"><strong>Rejection reason:</strong> {location.rejectionReason}</p>
+          <p className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-xs text-rose-600"><strong>Rejection reason:</strong> {location.rejectionReason}</p>
         ) : null}
 
         {location.photos.length ? (
@@ -148,7 +148,7 @@ export default function LocationReviewModal({ location, onClose, onApprove, onRe
           </label>
         ) : null}
 
-        {error ? <p role="alert" className="text-xs font-semibold text-rose-400">{error}</p> : null}
+        {error ? <p role="alert" className="text-xs font-semibold text-rose-600">{error}</p> : null}
       </div>
     </Modal>
   );

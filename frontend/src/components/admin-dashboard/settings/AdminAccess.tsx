@@ -21,7 +21,7 @@ import {
 type Notice = { kind: "success" | "error"; text: string } | null;
 
 const noticeClass = (notice: NonNullable<Notice>) =>
-  notice.kind === "error" ? "text-rose-400" : "text-emerald-400";
+  notice.kind === "error" ? "text-rose-600" : "text-emerald-700";
 
 export default function AdminAccess() {
   const { admin: currentAdmin, signOut } = useAdminSession();
@@ -190,7 +190,7 @@ export default function AdminAccess() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold capitalize text-on-surface">
                       {admin.name}
-                      {isSelf ? <span className="ml-2 rounded-full bg-[#c9a227]/20 px-2 py-0.5 text-[10px] font-bold normal-case text-[#ffd977]">You</span> : null}
+                      {isSelf ? <span className="ml-2 rounded-full bg-[#c9a227]/20 px-2 py-0.5 text-[10px] font-bold normal-case text-[#8a6a0c]">You</span> : null}
                       {admin.isDefaultAccount ? <span className="ml-2 rounded-full bg-surface-container-high px-2 py-0.5 text-[10px] font-bold normal-case text-on-surface-variant">Default account</span> : null}
                     </p>
                     <p className="truncate text-xs text-on-surface-variant">{admin.email}</p>

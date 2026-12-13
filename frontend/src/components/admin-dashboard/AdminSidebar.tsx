@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useAdminData } from "./AdminDataProvider";
 import { useAdminSession } from "./AdminSessionProvider";
 import { adminRoleLabels } from "@/lib/admin-api";
+import { AdminBrand } from "./AdminTopbar";
 
 const BASE = "/dashboard/admin";
 
@@ -42,11 +43,14 @@ export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
         />
       ) : null}
       <aside
-        className={`fixed bottom-0 left-0 top-16 z-40 flex w-64 flex-col justify-between overflow-y-auto border-r border-outline-variant bg-surface-container-lowest p-4 pt-2 transition-transform duration-200 lg:sticky lg:z-30 lg:h-[calc(100vh-4rem)] lg:translate-x-0 ${
+        className={`fixed bottom-0 left-0 top-16 z-40 flex w-64 flex-col justify-between overflow-y-auto border-r border-outline-variant bg-surface-container-lowest p-4 pt-2 transition-transform duration-200 lg:sticky lg:top-0 lg:z-30 lg:h-screen lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <div className="space-y-4">
+          <div className="hidden h-14 items-center gap-2.5 px-2 lg:flex">
+            <AdminBrand />
+          </div>
           <nav className="space-y-1" aria-label="Admin dashboard navigation">
             {navItems.map((item) => {
               const href = `${BASE}/${item.id}`;
@@ -71,7 +75,7 @@ export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
                   {count > 0 ? (
                     <span
                       className={`ml-2 shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
-                        active ? "bg-white/20 text-[#ffd977]" : "bg-[#c9a227]/20 text-[#ffd977]"
+                        active ? "bg-white/20 text-[#ffd977]" : "bg-[#c9a227]/20 text-[#8a6a0c]"
                       }`}
                     >
                       {count}
@@ -101,7 +105,7 @@ export default function AdminSidebar({ open, onClose }: AdminSidebarProps) {
               <span className="material-symbols-outlined text-base text-on-surface-variant transition group-open:rotate-180" aria-hidden="true">expand_more</span>
             </summary>
             <div className="mt-1 overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest p-1.5">
-              <button type="button" onClick={() => signOut()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/10">
+              <button type="button" onClick={() => signOut()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-500/10">
                 <span className="material-symbols-outlined text-base" aria-hidden="true">logout</span>
                 Log Out
               </button>

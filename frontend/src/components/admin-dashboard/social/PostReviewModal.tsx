@@ -72,7 +72,7 @@ export default function PostReviewModal({ row, onClose, onOpenDialog, onAction, 
       <div className="space-y-6">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={status} />
-          {post.pinned ? <span className="rounded-full bg-[#c9a227]/15 px-2.5 py-1 text-[11px] font-bold text-[#ffd977]">Pinned to top of feed</span> : null}
+          {post.pinned ? <span className="rounded-full bg-[#c9a227]/15 px-2.5 py-1 text-[11px] font-bold text-[#8a6a0c]">Pinned to top of feed</span> : null}
           {post.visibility !== "PUBLIC" ? (
             <span className="rounded-full bg-surface-container-high px-2.5 py-1 text-[11px] font-bold text-on-surface-variant">
               {post.visibility === "MEMBERS" ? "Members only" : "Private"}
@@ -129,7 +129,7 @@ export default function PostReviewModal({ row, onClose, onOpenDialog, onAction, 
               {reports.map((report) => (
                 <li key={report.id} className="rounded-xl border border-rose-500/20 bg-rose-500/5 px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-400">{report.reason}</span>
+                    <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-600">{report.reason}</span>
                     <span className="text-[11px] text-on-surface-variant">{report.reporterName} · {formatDate(report.createdAt.slice(0, 10))}</span>
                   </div>
                   {report.note ? <p className="mt-1.5 text-xs text-on-surface-variant">{report.note}</p> : null}
@@ -141,7 +141,7 @@ export default function PostReviewModal({ row, onClose, onOpenDialog, onAction, 
 
         <section aria-label="Comments">
           <h3 className={sectionTitle}>Comments ({comments?.length ?? post.comments})</h3>
-          {error ? <p className="mb-2 text-xs font-semibold text-rose-400">{error}</p> : null}
+          {error ? <p className="mb-2 text-xs font-semibold text-rose-600">{error}</p> : null}
           {comments === null ? (
             <p className="text-xs text-on-surface-variant">Loading comments...</p>
           ) : comments.length === 0 ? (
@@ -175,7 +175,7 @@ export default function PostReviewModal({ row, onClose, onOpenDialog, onAction, 
             </div>
             <div className="flex flex-wrap gap-2 text-[11px] font-bold">
               <span className="rounded-full bg-surface-container-high px-2.5 py-1">{author.warnings} {author.warnings === 1 ? "warning" : "warnings"}</span>
-              {suspendedUntil ? <span className="rounded-full bg-rose-500/15 px-2.5 py-1 text-rose-400">Suspended until {formatDate(suspendedUntil.slice(0, 10))}</span> : null}
+              {suspendedUntil ? <span className="rounded-full bg-rose-500/15 px-2.5 py-1 text-rose-600">Suspended until {formatDate(suspendedUntil.slice(0, 10))}</span> : null}
             </div>
           </div>
         </section>

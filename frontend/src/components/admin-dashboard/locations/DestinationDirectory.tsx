@@ -18,7 +18,7 @@ export default function DestinationDirectory() {
             {destination.name}
             <span className="text-on-surface-variant">· {destination.district}</span>
             {destination.source !== "Admin" ? (
-              <span className="rounded-full bg-[#c9a227]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#ffd977]">{destination.source}</span>
+              <span className="rounded-full bg-[#c9a227]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#8a6a0c]">{destination.source}</span>
             ) : null}
           </li>
         ))}

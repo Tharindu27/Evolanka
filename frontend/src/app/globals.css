@@ -105,6 +105,47 @@
   }
 }
 
+/* ── Admin dashboard theme: a calm light palette with high-contrast text. Navy is the action colour, so
+   `bg-primary-container text-white` (active nav, buttons) stays readable; gold is darkened enough for text. ── */
+.admin-theme {
+  --ds-surface: #f3f6fb;
+  --ds-surface-dim: #e9eef6;
+  --ds-surface-bright: #ffffff;
+  --ds-surface-container-lowest: #ffffff;
+  --ds-surface-container-low: #ffffff;
+  --ds-surface-container: #f6f8fc;
+  --ds-surface-container-high: #edf1f8;
+  --ds-surface-container-highest: #e2e8f2;
+  --ds-surface-variant: #eef2f8;
+  --ds-on-surface: #0f1d3a;
+  --ds-on-surface-variant: #5a6781;
+  --ds-primary: #0b4fb3;
+  --ds-primary-container: #001a43;
+  --ds-primary-fixed: #d8e2ff;
+  --ds-primary-fixed-dim: #aec6ff;
+  --ds-on-primary: #ffffff;
+  --ds-on-primary-container: #ffffff;
+  --ds-on-primary-fixed: #001a43;
+  --ds-secondary: #9a7611;
+  --ds-secondary-container: #fbf3dc;
+  --ds-on-secondary: #ffffff;
+  --ds-on-secondary-container: #6b520a;
+  --ds-tertiary: #003d9b;
+  --ds-tertiary-container: #e5efff;
+  --ds-tertiary-fixed: #cce0ff;
+  --ds-on-tertiary: #ffffff;
+  --ds-on-tertiary-container: #001a43;
+  --ds-outline: #94a3b8;
+  --ds-outline-variant: #e1e7f0;
+  --ds-error: #dc2626;
+  --ds-error-container: #fee2e2;
+  --ds-on-error: #ffffff;
+  --ds-inverse-surface: #0f1d3a;
+  --ds-inverse-on-surface: #f3f6fb;
+  --ds-inverse-primary: #aec6ff;
+  color-scheme: light;
+}
+
 /* ── Dashboard Light-mode overrides (100% consistent with Evolanka Brand: Navy #001a43 & Gold #c9a227 / #b08d1f) ── */
 .ds-light {
   --ds-surface: #f8fbff;
