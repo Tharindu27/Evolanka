@@ -97,7 +97,7 @@ export default function AdminLoginPage() {
 							<div className="space-y-2">
 								<div className="flex items-center justify-between">
 									<label htmlFor="admin-password" className="text-sm font-semibold text-[#183354]">Password</label>
-									<Link href="/admin/forgot-password" className="text-xs font-semibold text-[#315b96] transition hover:text-[#001a43] hover:underline">
+									<Link href="/admin/forgot-password" replace className="text-xs font-semibold text-[#315b96] transition hover:text-[#001a43] hover:underline">
 										Forgot password?
 									</Link>
 								</div>

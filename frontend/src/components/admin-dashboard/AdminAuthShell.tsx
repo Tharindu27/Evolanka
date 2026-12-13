@@ -61,7 +61,7 @@ export default function AdminAuthShell({
             {children}
 
             <div className="mt-7 border-t border-[#e7edf5] pt-5 text-center">
-              <Link href="/admin/admin-login" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#315b96] transition hover:text-[#001a43]">
+              <Link href="/admin/admin-login" replace className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#315b96] transition hover:text-[#001a43]">
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current stroke-2">
                   <path d="M19 12H5m6-6-6 6 6 6" />
                 </svg>
