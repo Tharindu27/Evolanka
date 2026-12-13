@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
 import { provinces } from '@/data/location-data/location-taxonomy';
+import WishlistButton from '@/components/common/wishlist-button';
 import AddToItineraryButton from '@/components/trip-plan/add-to-itinerary-button';
 import type { Place } from '@/lib/places';
 
@@ -186,8 +187,9 @@ export default function PlaceDetailContent({ place, backHref = '/locations' }: P
             {locationLine}
           </p>
         ) : null}
-        <div className="pt-2">
+        <div className="flex flex-wrap items-start gap-3 pt-2">
           <AddToItineraryButton placeId={place.id} routable={Boolean(place.coordinates)} />
+          <WishlistButton kind="location" id={Number(place.id)} name={place.name} variant="pill" />
         </div>
       </header>
 

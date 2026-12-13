@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import WishlistButton from '@/components/common/wishlist-button';
 import AddToItineraryButton from '@/components/trip-plan/add-to-itinerary-button';
 import type { Place } from '@/lib/places';
 
@@ -12,7 +13,8 @@ export default function PlaceCard({ place, backTo }: PlaceCardProps) {
   const destination = backTo ? { pathname: `/locations/place/${place.id}`, query: { from: backTo } } : `/locations/place/${place.id}`;
 
   return (
-    <article className="place-card group flex flex-col">
+    <article className="place-card group relative flex flex-col">
+      <WishlistButton kind="location" id={Number(place.id)} name={place.name} className="absolute right-4 top-4 z-10" />
       <Link href={destination} className="block flex-1">
         <div className="relative h-56 w-full overflow-hidden">
           <img

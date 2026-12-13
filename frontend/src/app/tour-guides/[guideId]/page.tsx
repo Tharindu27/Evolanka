@@ -1,4 +1,5 @@
 import Footer from '@/components/common/footer';
+import WishlistButton from '@/components/common/wishlist-button';
 import GuideBookingCard from '@/components/guides/guide-booking-card';
 import Navbar from '@/components/common/navbar';
 import { provinces } from '@/data/location-data/location-taxonomy';
@@ -55,9 +56,12 @@ export default async function TourGuideProfilePage({ params }: PageProps<'/tour-
           <div className="guide-profile-hero-image" />
           <div className="guide-profile-hero-overlay" />
           <div className="relative flex min-h-[inherit] flex-col justify-between gap-10 p-6 sm:p-10">
-            <Link href="/tour-guides" className="btn-back self-start">
-              <span aria-hidden="true" className="mr-2">←</span> Back to guides
-            </Link>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Link href="/tour-guides" className="btn-back">
+                <span aria-hidden="true" className="mr-2">←</span> Back to guides
+              </Link>
+              <WishlistButton kind="tour-guide" id={guide.id} name={guide.name} variant="pill" />
+            </div>
             <div className="flex flex-col items-start gap-6 md:flex-row md:items-end md:gap-10">
               <div
                 className="guide-profile-avatar flex items-center justify-center bg-[#edf3ff] text-6xl font-black text-[#40506f]"

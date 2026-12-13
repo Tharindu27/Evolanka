@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 
+import WishlistButton from '@/components/common/wishlist-button';
 import { fetchPublicTourGuides, type PublicTourGuide } from '@/lib/guides-api';
 
 const ALL_GUIDES = 'All Guides';
@@ -464,7 +465,8 @@ export default function GuidesContent() {
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
 
-                      <div className="absolute inset-x-3 top-3 flex items-center justify-end">
+                      <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
+                        <WishlistButton kind="tour-guide" id={guide.id} name={guide.name} />
                         {guide.guideLevels[0] && (
                           <div className="rounded-full border border-white/20 bg-[#001a43]/90 px-3 py-1 shadow-xs backdrop-blur-md">
                             <span className="text-[10px] font-semibold uppercase tracking-wider text-white">{guide.guideLevels[0]}</span>

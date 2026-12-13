@@ -9,31 +9,38 @@ import { smooth, useScrollProgress } from './motion';
 const experiences = [
   {
     title: 'Heritage',
+    // A category id from the location taxonomy; the card opens that category's page.
+    categoryId: 'heritage',
     line: 'Eight UNESCO sites and 2,500 years of kingdoms.',
     image: '/images/Location/Main-Location/category/heritage.png',
   },
   {
     title: 'Wildlife',
+    categoryId: 'wild',
     line: 'Leopards in Yala, elephants gathering at Minneriya.',
     image: '/images/Location/Main-Location/category/wild.png',
   },
   {
     title: 'Beaches',
+    categoryId: 'beach',
     line: 'Surf breaks, quiet coves and coral reefs on every coast.',
     image: '/images/Location/Main-Location/category/beach.png',
   },
   {
     title: 'Hill Country',
+    categoryId: 'hill',
     line: 'Tea estates, waterfalls and the train ride to Ella.',
     image: '/images/Location/Main-Location/category/hill.png',
   },
   {
     title: 'Adventure',
+    categoryId: 'adventure',
     line: "Rafting, hiking and sunrise climbs up Adam's Peak.",
     image: '/images/Location/Main-Location/category/adventure.png',
   },
   {
     title: 'Spiritual',
+    categoryId: 'religious',
     line: 'Sacred temples, stupas and centuries of devotion.',
     image: '/images/Location/Main-Location/category/religious.png',
   },
@@ -91,7 +98,7 @@ export default function ExperienceShowcase() {
           {experiences.map((experience, index) => (
             <Link
               key={experience.title}
-              href="/locations"
+              href={`/locations/category/${experience.categoryId}`}
               ref={(element) => {
                 cards.current[index] = element;
               }}

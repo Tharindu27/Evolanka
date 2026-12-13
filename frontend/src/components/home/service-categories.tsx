@@ -1,19 +1,15 @@
 import Link from 'next/link';
+import type React from 'react';
 import { Reveal } from './motion';
 
 const services = [
-  {
-    title: 'Locations',
-    short: 'EXPLORE',
-    description: 'Discover the best places, routes, and destinations in Sri Lanka.',
-    href: '/locations',
-    accent: 'from-[#dfe9ff] to-[#eef4ff]',
-  },
   {
     title: 'Hotels',
     short: 'STAY',
     description: 'Find trusted stays and premium places to rest after every journey.',
     href: '/hotels',
+    color: '#a07a00',
+    icon: 'hotels' as const,
     accent: 'from-[#fff1d6] to-[#fffaf0]',
   },
   {
@@ -21,6 +17,8 @@ const services = [
     short: 'GUIDE',
     description: 'Meet experienced local guides for authentic and memorable trips.',
     href: '/tour-guides',
+    color: '#0f8a5f',
+    icon: 'guides' as const,
     accent: 'from-[#e7f7ef] to-[#f4fff9]',
   },
   {
@@ -28,6 +26,8 @@ const services = [
     short: 'RIDE',
     description: 'Book reliable vehicles and self-drive options for your travel plans.',
     href: '/rentals',
+    color: '#6d3fd1',
+    icon: 'rentals' as const,
     accent: 'from-[#efe5ff] to-[#f6f0ff]',
   },
   {
@@ -35,9 +35,51 @@ const services = [
     short: 'MOVE',
     description: 'Get quick, easy transport whenever you need to travel around.',
     href: '/taxis',
+    color: '#0b7fa8',
+    icon: 'taxis' as const,
     accent: 'from-[#dff6ff] to-[#f1fbff]',
   },
 ];
+
+type ServiceIconName = (typeof services)[number]['icon'];
+
+function ServiceIcon({ name }: { name: ServiceIconName }) {
+  const paths: Record<ServiceIconName, React.ReactNode> = {
+    hotels: (
+      <>
+        <path d="M3 19V6M21 19v-6a3 3 0 0 0-3-3h-7v6" />
+        <path d="M3 16h18" />
+        <circle cx="7" cy="11.5" r="2" />
+      </>
+    ),
+    guides: (
+      <>
+        <circle cx="12" cy="7" r="3" />
+        <path d="M6 20v-1.5A4.5 4.5 0 0 1 10.5 14h3a4.5 4.5 0 0 1 4.5 4.5V20" />
+        <path d="M18 4v5M18 4l3 1.2L18 6.4" />
+      </>
+    ),
+    rentals: (
+      <>
+        <path d="m4 14 1.8-5.1A2 2 0 0 1 7.7 7.5h8.6a2 2 0 0 1 1.9 1.4L20 14v4h-2v-2H6v2H4z" />
+        <path d="M4.5 13.5h15M7 11h.01M17 11h.01" />
+      </>
+    ),
+    taxis: (
+      <>
+        <path d="M9 4h6l1 3.5" />
+        <path d="m4 15 1.8-5.1A2 2 0 0 1 7.7 8.5h8.6a2 2 0 0 1 1.9 1.4L20 15v4h-2v-2H6v2H4z" />
+        <path d="M4.5 14.5h15M7.5 12h.01M16.5 12h.01" />
+      </>
+    ),
+  };
+
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths[name]}
+    </svg>
+  );
+}
 
 export default function ServiceCategories() {
   return (
@@ -58,26 +100,43 @@ export default function ServiceCategories() {
           </p>
         </Reveal>
 
-        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
           {services.map((service, index) => (
             <Reveal key={service.title} delay={index * 90} from="scale">
               <Link
                 href={service.href}
-                className="group relative block h-full overflow-hidden rounded-[28px] border border-slate-200 bg-white/90 p-5 shadow-[0_18px_40px_rgba(15,23,42,0.08)] backdrop-blur-sm transition-all duration-300 hover:-translate-y-2 hover:border-[#aac2ff] hover:shadow-[0_24px_55px_rgba(0,44,94,0.14)]"
+                style={{ '--service-color': service.color } as React.CSSProperties}
+                className="group relative flex h-full flex-col overflow-hidden rounded-[28px] border border-slate-200/80 bg-white p-6 shadow-[0_18px_40px_rgba(15,23,42,0.07)] outline-none transition-all duration-500 hover:-translate-y-2 hover:border-[color-mix(in_srgb,var(--service-color)_35%,white)] hover:shadow-[0_28px_60px_rgba(0,44,94,0.14)] focus-visible:ring-4 focus-visible:ring-[#c9a227]/50"
               >
-                <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-r from-transparent via-white/50 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-
                 <div
-                  className={`relative mb-5 flex h-12 w-full items-center justify-center rounded-xl border border-white/40 bg-gradient-to-br ${service.accent} px-3 text-center text-[11px] font-black tracking-[0.28em] text-[#041b3c] shadow-inner`}
-                >
-                  {service.short}
+                  className={`pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-gradient-to-br ${service.accent} opacity-70 blur-2xl transition-opacity duration-500 group-hover:opacity-100`}
+                />
+
+                <div className="relative flex items-start justify-between">
+                  <div
+                    className={`flex h-14 w-14 items-center justify-center rounded-2xl border border-white bg-gradient-to-br ${service.accent} text-[var(--service-color)] shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_10px_22px_rgba(15,23,42,0.08)] transition-transform duration-500 group-hover:-rotate-6 group-hover:scale-110`}
+                  >
+                    <ServiceIcon name={service.icon} />
+                  </div>
+                  <span className="font-mono text-xs font-bold text-slate-300 transition-colors duration-300 group-hover:text-[var(--service-color)]">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
                 </div>
 
-                <div className="relative mb-3 flex items-center justify-between">
-                  <h3 className="text-xl font-bold text-[#041b3c]">{service.title}</h3>
+                <p className="relative mt-6 text-[10px] font-black uppercase tracking-[0.28em] text-[var(--service-color)]">{service.short}</p>
+                <h3 className="relative mt-1.5 text-xl font-black tracking-[-0.02em] text-[#041b3c]">{service.title}</h3>
+                <p className="relative mt-2 flex-1 text-sm leading-6 text-slate-600">{service.description}</p>
+
+                <div className="relative mt-6 flex items-center justify-between border-t border-slate-100 pt-4">
+                  <span className="text-sm font-bold text-[#041b3c]">Explore</span>
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-[#041b3c] transition-all duration-300 group-hover:border-transparent group-hover:bg-[var(--service-color)] group-hover:text-white">
+                    <svg viewBox="0 0 24 24" className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M5 12h14M13 6l6 6-6 6" />
+                    </svg>
+                  </span>
                 </div>
 
-                <p className="relative text-sm leading-6 text-slate-600">{service.description}</p>
+                <span className="absolute inset-x-0 bottom-0 h-1 origin-left scale-x-0 bg-[var(--service-color)] transition-transform duration-500 group-hover:scale-x-100" />
               </Link>
             </Reveal>
           ))}

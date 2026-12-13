@@ -4,18 +4,21 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { rentalProviders, rentalProvinces, type RentalFleetIcon, type RentalProvider } from '@/data/rentals';
+import WishlistButton from '@/components/common/wishlist-button';
 import { fetchPublicRentals } from '@/lib/rentals-api';
 
 const PAGE_SIZE = 6;
 
 // The directory shows a registered rental's real logo (or none yet) alongside static sample providers,
 // which always have a bundled image — so only the directory's display type allows a null image.
-type DirectoryProvider = Omit<RentalProvider, 'image'> & { image: string | null };
+// Only registered services have a rentalId, so only they can be saved to the wishlist.
+type DirectoryProvider = Omit<RentalProvider, 'image'> & { image: string | null; rentalId?: number };
 
 // Converts a live registered rental service into the directory's display shape; it has no fleet
 // inventory yet, so "View Fleet" is disabled until a real per-vehicle catalog exists.
 const toRentalProvider = (rental: Awaited<ReturnType<typeof fetchPublicRentals>>[number]): DirectoryProvider => ({
   id: `registered-${rental.id}`,
+  rentalId: rental.id,
   name: rental.companyName,
   province: rental.province,
   district: rental.district,
@@ -100,6 +103,9 @@ function RentalCard({ provider }: { provider: DirectoryProvider }) {
         )}
         {provider.badge ? (
           <span className={`rental-provider-badge rental-provider-badge-${provider.badge.tone}`}>{provider.badge.label}</span>
+        ) : null}
+        {provider.rentalId ? (
+          <WishlistButton kind="rental" id={provider.rentalId} name={provider.name} className="absolute left-4 top-4 z-10" />
         ) : null}
       </div>
 

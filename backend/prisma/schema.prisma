@@ -34,6 +34,7 @@ model Tourist {
   rentalBookings RentalBooking[]
   rentalReviews  RentalReview[]
   itineraries    Itinerary[]
+  wishlist       WishlistItem[]
 
   // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
   accountStatus       AccountStatus @default(ACTIVE)
@@ -157,9 +158,10 @@ model Location {
   admin      Admin?    @relation("LocationCreator", fields: [adminId], references: [adminId], onDelete: SetNull)
   reviewedBy Admin?    @relation("LocationReviewer", fields: [reviewedById], references: [adminId], onDelete: SetNull)
 
-  photos      LocationPhoto[]
-  submittedAt DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  photos       LocationPhoto[]
+  wishlistedBy WishlistItem[]
+  submittedAt  DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
 
   @@index([status])
   @@index([touristId])
@@ -276,6 +278,7 @@ model TourGuide {
   bookings     GuideBooking[]
   blockedDates GuideBlockedDate[]
   reviews      GuideReview[]
+  wishlistedBy WishlistItem[]
 
   @@index([providerId])
   @@index([status])
@@ -408,11 +411,12 @@ model RentalService {
   submittedAt DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  provider  Provider                @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
-  documents RentalServiceDocument[]
-  vehicles  RentalVehicle[]
-  bookings  RentalBooking[]
-  reviews   RentalReview[]
+  provider     Provider                @relation(fields: [providerId], references: [providerId], onDelete: Cascade)
+  documents    RentalServiceDocument[]
+  vehicles     RentalVehicle[]
+  bookings     RentalBooking[]
+  reviews      RentalReview[]
+  wishlistedBy WishlistItem[]
 
   @@index([providerId])
   @@index([status])
@@ -706,4 +710,31 @@ model Itinerary {
   updatedAt    DateTime  @updatedAt
 
   @@index([touristId])
+}
+
+enum WishlistKind {
+  LOCATION
+  TOUR_GUIDE
+  RENTAL
+}
+
+// Something a tourist saved for later; exactly one of the target ids is set, matching kind.
+model WishlistItem {
+  wishlistItemId Int          @id @default(autoincrement())
+  touristId      Int
+  kind           WishlistKind
+  locationId     Int?
+  tourGuideId    Int?
+  rentalId       Int?
+  createdAt      DateTime     @default(now())
+
+  tourist   Tourist        @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  location  Location?      @relation(fields: [locationId], references: [locationId], onDelete: Cascade)
+  tourGuide TourGuide?     @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
+  rental    RentalService? @relation(fields: [rentalId], references: [rentalId], onDelete: Cascade)
+
+  @@unique([touristId, locationId])
+  @@unique([touristId, tourGuideId])
+  @@unique([touristId, rentalId])
+  @@index([touristId, createdAt])
 }

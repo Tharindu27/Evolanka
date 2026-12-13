@@ -10,6 +10,7 @@ import { TourGuidesModule } from './tour-guides/tour-guides.module';
 import { PostsModule } from './posts/posts.module';
 import { RentalsModule } from './rentals/rentals.module';
 import { TripPlannerModule } from './trip-planner/trip-planner.module';
+import { WishlistModule } from './wishlist/wishlist.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { TripPlannerModule } from './trip-planner/trip-planner.module';
     PostsModule,
     RentalsModule,
     TripPlannerModule,
+    WishlistModule,
   ],
   controllers: [AppController],
   providers: [AppService],
