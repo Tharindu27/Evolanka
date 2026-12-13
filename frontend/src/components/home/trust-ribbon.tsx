@@ -1,40 +1,101 @@
-const trustItems = [
-  '25 Districts',
-  'Local Premium Support',
-  'Secure Island Bookings',
-  '100k+ Local Community',
+'use client';
+
+import { CountUp, Reveal } from './motion';
+
+const stats = [
+  {
+    value: 25,
+    suffix: '',
+    label: 'Districts covered',
+    note: 'From Jaffna to Hambantota',
+  },
+  {
+    value: 100,
+    suffix: '+',
+    label: 'Curated destinations',
+    note: 'Verified by locals',
+  },
+  {
+    value: 24,
+    suffix: '/7',
+    label: 'Local support',
+    note: 'Real people, any hour',
+  },
+  {
+    value: 100,
+    suffix: 'k+',
+    label: 'Community members',
+    note: 'Travelers and providers',
+  },
 ];
 
+const districts = [
+  'Colombo',
+  'Gampaha',
+  'Kalutara',
+  'Kandy',
+  'Matale',
+  'Nuwara Eliya',
+  'Galle',
+  'Matara',
+  'Hambantota',
+  'Jaffna',
+  'Kilinochchi',
+  'Mannar',
+  'Vavuniya',
+  'Mullaitivu',
+  'Batticaloa',
+  'Ampara',
+  'Trincomalee',
+  'Kurunegala',
+  'Puttalam',
+  'Anuradhapura',
+  'Polonnaruwa',
+  'Badulla',
+  'Monaragala',
+  'Ratnapura',
+  'Kegalle',
+];
+
+// Island-wide numbers that count up on arrival, followed by an endless ribbon of all 25 districts.
 export default function TrustRibbon() {
   return (
-    <section className="relative z-20 overflow-hidden border-y border-[#dce3f1] bg-gradient-to-r from-[#f7f9ff] via-[#eef3ff] to-[#f8fbff] py-7">
+    <section aria-label="EVOLANKA in numbers" className="relative z-20 overflow-hidden bg-[#001a43] text-white">
       <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -left-16 top-1/2 h-28 w-28 -translate-y-1/2 rounded-full bg-[#003d9b]/10 blur-3xl" />
-        <div className="absolute -right-16 top-1/2 h-28 w-28 -translate-y-1/2 rounded-full bg-[#c9a227]/15 blur-3xl" />
+        <div className="absolute -left-24 top-0 h-72 w-72 rounded-full bg-[#c9a227]/20 blur-[100px]" />
+        <div className="absolute -right-24 bottom-0 h-72 w-72 rounded-full bg-[#3b82f6]/20 blur-[100px]" />
       </div>
 
-      <div className="relative mx-auto max-w-[1440px] px-6 md:px-12">
-        <div className="mb-4 flex items-center gap-3">
-          <span className="h-px flex-1 bg-gradient-to-r from-transparent via-[#001a43]/20 to-transparent" />
-          <p className="text-xs font-bold uppercase tracking-[0.26em] text-[#001a43]/70">Trusted Across The Island</p>
-          <span className="h-px flex-1 bg-gradient-to-r from-transparent via-[#001a43]/20 to-transparent" />
-        </div>
+      <div className="relative mx-auto grid max-w-[1280px] grid-cols-2 gap-px px-5 py-14 sm:px-8 lg:grid-cols-4 lg:px-12 lg:py-16">
+        {stats.map((stat, index) => (
+          <Reveal
+            key={stat.label}
+            delay={index * 110}
+            className="px-2 py-4 lg:border-l lg:border-white/10 lg:px-8 lg:first:border-l-0"
+          >
+            <p className="text-5xl font-black tracking-[-0.04em] text-[#ffd977] lg:text-6xl">
+              <CountUp value={stat.value} suffix={stat.suffix} />
+            </p>
+            <p className="mt-3 text-sm font-bold uppercase tracking-[0.18em] text-white">{stat.label}</p>
+            <p className="mt-1 text-sm text-white/60">{stat.note}</p>
+          </Reveal>
+        ))}
+      </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {trustItems.map((item) => (
-            <div
-              key={item}
-              className="flex items-center gap-3 rounded-2xl border border-white/70 bg-white/85 px-4 py-3 shadow-[0_10px_28px_rgba(0,26,67,0.08)] backdrop-blur"
+      <div className="relative border-t border-white/10 py-5" aria-hidden="true">
+        <div className="home-marquee flex w-max gap-10 whitespace-nowrap">
+          {[...districts, ...districts].map((district, index) => (
+            <span
+              key={`${district}-${index}`}
+              className="flex items-center gap-10 text-sm font-semibold uppercase tracking-[0.3em] text-white/55"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#001a43] text-[#ffd977]">
-                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current stroke-[2.2]">
-                  <path d="M5 12.5 9.2 17 19 7.5" />
-                </svg>
-              </span>
-              <span className="text-sm font-bold text-[#001a43]">{item}</span>
-            </div>
+              {district}
+              <span className="h-1.5 w-1.5 rounded-full bg-[#c9a227]" />
+            </span>
           ))}
         </div>
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-[#001a43] to-transparent" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-[#001a43] to-transparent" />
       </div>
     </section>
   );
