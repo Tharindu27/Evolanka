@@ -105,7 +105,18 @@ export function Reveal({
 }
 
 // Counts from zero up to `value` once it scrolls into view.
-export function CountUp({ value, suffix = '', duration = 1600 }: { value: number; suffix?: string; duration?: number }) {
+export function CountUp({
+  value,
+  suffix = '',
+  decimals = 0,
+  duration = 1600,
+}: {
+  value: number;
+  suffix?: string;
+  // Digits after the decimal point, e.g. 1 to count up to 2.4.
+  decimals?: number;
+  duration?: number;
+}) {
   const [ref, inView] = useInView<HTMLSpanElement>(0.5);
   const [shown, setShown] = useState(0);
 
@@ -119,17 +130,18 @@ export function CountUp({ value, suffix = '', duration = 1600 }: { value: number
     const start = performance.now();
     const tick = (now: number) => {
       const t = clamp((now - start) / duration);
-      setShown(Math.round(value * (1 - Math.pow(1 - t, 3))));
+      const factor = 10 ** decimals;
+      setShown(Math.round(value * (1 - Math.pow(1 - t, 3)) * factor) / factor);
       if (t < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [inView, value, duration]);
+  }, [inView, value, duration, decimals]);
 
   return (
-    <span ref={ref} aria-label={`${value.toLocaleString()}${suffix}`}>
+    <span ref={ref} aria-label={`${value.toFixed(decimals)}${suffix}`}>
       <span aria-hidden="true">
-        {shown.toLocaleString()}
+        {shown.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}
         {suffix}
       </span>
     </span>

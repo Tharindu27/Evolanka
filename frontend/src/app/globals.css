@@ -232,6 +232,132 @@
   }
 }
 
+/* A slow zoom-out on hero photos as the page opens. */
+.home-kenburns {
+  animation: home-kenburns 14s ease-out both;
+}
+
+@keyframes home-kenburns {
+  from {
+    transform: scale(1.14);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* Provider hero zig-zag: the photos fade in one by one (each starts 22% of the run after the last) and then stay. It
+   plays once, when the page opens. */
+.zigzag-card {
+  opacity: 0;
+  animation-duration: 5s;
+  animation-timing-function: ease-out;
+  animation-iteration-count: 1;
+  animation-fill-mode: both;
+}
+
+.zigzag-card[data-step='0'] {
+  animation-name: zigzag-step-0;
+}
+
+@keyframes zigzag-step-0 {
+  0% {
+    opacity: 0;
+  }
+  22%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.zigzag-card[data-step='1'] {
+  animation-name: zigzag-step-1;
+}
+
+@keyframes zigzag-step-1 {
+  0%,
+  22% {
+    opacity: 0;
+  }
+  44%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.zigzag-card[data-step='2'] {
+  animation-name: zigzag-step-2;
+}
+
+@keyframes zigzag-step-2 {
+  0%,
+  44% {
+    opacity: 0;
+  }
+  66%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.zigzag-card[data-step='3'] {
+  animation-name: zigzag-step-3;
+}
+
+@keyframes zigzag-step-3 {
+  0%,
+  66% {
+    opacity: 0;
+  }
+  88%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Role hero photos: each card slides in from its side, rests, slides back out, then waits while its partner shows. */
+.role-side-card {
+  animation: role-side-left 12s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
+}
+
+.role-side-card[data-side='right'] {
+  animation-name: role-side-right;
+}
+
+@keyframes role-side-left {
+  0% {
+    transform: translate3d(-160%, 0, 0) rotate(-14deg);
+    opacity: 0;
+  }
+  9%,
+  41% {
+    transform: translate3d(0, 0, 0) rotate(-6deg);
+    opacity: 1;
+  }
+  50%,
+  100% {
+    transform: translate3d(-160%, 0, 0) rotate(-14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes role-side-right {
+  0% {
+    transform: translate3d(160%, 0, 0) rotate(14deg);
+    opacity: 0;
+  }
+  9%,
+  41% {
+    transform: translate3d(0, 0, 0) rotate(6deg);
+    opacity: 1;
+  }
+  50%,
+  100% {
+    transform: translate3d(160%, 0, 0) rotate(14deg);
+    opacity: 0;
+  }
+}
+
 @keyframes home-scroll-dot {
   0% {
     opacity: 0;
@@ -253,8 +379,23 @@
     transition: none;
   }
 
-  .home-marquee {
+  .home-marquee,
+  .home-kenburns {
     animation: none;
+  }
+
+  .zigzag-card {
+    animation: none;
+    opacity: 1;
+  }
+
+  /* Without motion, only the first photo on each side is shown, standing still. */
+  .role-side-card {
+    animation: none;
+  }
+
+  .role-side-card[data-turn='1'] {
+    display: none;
   }
 }
 
