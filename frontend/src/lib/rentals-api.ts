@@ -170,8 +170,27 @@ export type TouristRentalBooking = {
   pickupLocation: string | null;
   totalAmount: number | null;
   notes: string | null;
-  provider: { id: number; name: string; location: string };
-  vehicle: { id: number; name: string; category: VehicleCategory };
+  createdAt: string;
+  // Contact details and the plate are shared once the company accepts the booking.
+  provider: {
+    id: number;
+    name: string;
+    location: string;
+    address: string | null;
+    phone: string | null;
+    whatsapp: string | null;
+    email: string | null;
+  };
+  vehicle: {
+    id: number;
+    name: string;
+    category: VehicleCategory;
+    seats: number;
+    transmission: string;
+    fuel: string;
+    dailyRate: number;
+    plate: string | null;
+  };
   review: { rating: number; comment: string } | null;
 };
 

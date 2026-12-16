@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 export const statusStyles: Record<string, string> = {
@@ -47,3 +48,40 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 export const pluralize = (count: number, singular: string, plural = `${singular}s`) =>
   `${count} ${count === 1 ? singular : plural}`;
+
+export function BookingDetailsHeader({
+  statusLabel,
+  statusClass,
+  reference,
+  bookedOn,
+}: {
+  statusLabel: string;
+  statusClass: string;
+  reference: string;
+  bookedOn: string;
+}) {
+  return (
+    <>
+      <Link
+        href="/customer/profile/bookings"
+        className="inline-flex items-center gap-2 rounded-xl border border-[#dfe7f5] bg-white px-4 py-2 text-sm font-semibold text-[#001a43] shadow-sm transition hover:bg-[#f4f8ff]"
+      >
+        <svg {...iconProps}>
+          <path d="M15 18l-6-6 6-6" />
+        </svg>
+        Back to bookings
+      </Link>
+
+      <div className="mt-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="brand-page-title text-3xl font-black tracking-[-0.05em] md:text-4xl">Booking details</h1>
+          <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${statusClass}`}>{statusLabel}</span>
+        </div>
+        <p className="brand-page-subtitle mt-2 text-sm">
+          Reference <span className="font-semibold text-[#001a43]">#{reference}</span>
+          {bookedOn ? <> &middot; Booked on {bookedOn}</> : null}
+        </p>
+      </div>
+    </>
+  );
+}

@@ -248,7 +248,11 @@ export class RentalBookingsService {
     };
   }
 
+  // The company's contact details are shared with the traveller once the booking is accepted.
   private touristView(booking: BookingWithPeople) {
+    const shared = booking.status === RentalBookingStatus.CONFIRMED || booking.status === RentalBookingStatus.COMPLETED;
+    const rental = booking.rentalService;
+    const vehicle = booking.vehicle;
     return {
       id: booking.bookingId,
       reference: booking.reference,
@@ -260,8 +264,25 @@ export class RentalBookingsService {
       totalAmount: booking.totalAmount,
       notes: booking.notes,
       createdAt: booking.createdAt,
-      provider: { id: booking.rentalId, name: booking.rentalService.companyName, location: `${booking.rentalService.city}, ${booking.rentalService.district}` },
-      vehicle: { id: booking.vehicleId, name: booking.vehicle.name, category: booking.vehicle.category },
+      provider: {
+        id: booking.rentalId,
+        name: rental.companyName,
+        location: `${rental.city}, ${rental.district}`,
+        address: shared ? rental.address : null,
+        phone: shared ? rental.mobile : null,
+        whatsapp: shared ? rental.whatsapp : null,
+        email: shared ? rental.email : null,
+      },
+      vehicle: {
+        id: booking.vehicleId,
+        name: vehicle.name,
+        category: vehicle.category,
+        seats: vehicle.seats,
+        transmission: vehicle.transmission,
+        fuel: vehicle.fuel,
+        dailyRate: vehicle.dailyRate,
+        plate: shared ? vehicle.plate : null,
+      },
       review: booking.review ? { rating: booking.review.rating, comment: booking.review.comment } : null,
     };
   }

@@ -302,7 +302,10 @@ export class GuideBookingsService {
     };
   }
 
+  // The guide's phone and email are shared with the traveller once the booking is accepted, as the guide sees theirs.
   private touristView(booking: BookingWithPeople) {
+    const guide = booking.tourGuide;
+    const shared = booking.status === GuideBookingStatus.CONFIRMED || booking.status === GuideBookingStatus.COMPLETED;
     return {
       id: booking.bookingId,
       reference: booking.reference,
@@ -319,6 +322,21 @@ export class GuideBookingsService {
         name: booking.tourGuide.fullName,
         location: booking.tourGuide.primaryRegion ?? booking.tourGuide.district,
         photoUrl: this.documents.publicUrl(booking.tourGuide.documents.find((document) => document.type === 'photo')?.url),
+        languages: guide.languages,
+        yearsExperience: guide.yearsExperience,
+        pricePerDay: guide.pricePerDay,
+        cancellationPolicy: guide.cancellationPolicy,
+        vehicle: guide.providesVehicle
+          ? {
+              type: guide.vehicleType,
+              model: guide.vehicleModel,
+              capacity: guide.vehicleCapacity,
+              driverIncluded: guide.driverIncluded,
+              fuelIncluded: guide.fuelIncluded,
+            }
+          : null,
+        phone: shared ? guide.mobile : null,
+        email: shared ? guide.email : null,
       },
       review: booking.review ? { rating: booking.review.rating, comment: booking.review.comment } : null,
     };

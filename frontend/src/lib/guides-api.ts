@@ -196,7 +196,21 @@ export type TouristGuideBooking = {
   guests: number;
   totalAmount: number | null;
   notes: string | null;
-  guide: { id: number; name: string; location: string; photoUrl: string | null };
+  createdAt: string;
+  guide: {
+    id: number;
+    name: string;
+    location: string;
+    photoUrl: string | null;
+    languages: string[];
+    yearsExperience: number;
+    pricePerDay: number | null;
+    cancellationPolicy: string;
+    vehicle: { type: string | null; model: string | null; capacity: number | null; driverIncluded: boolean; fuelIncluded: boolean } | null;
+    // Shared once the guide accepts the booking.
+    phone: string | null;
+    email: string | null;
+  };
   review: { rating: number; comment: string } | null;
 };
 
