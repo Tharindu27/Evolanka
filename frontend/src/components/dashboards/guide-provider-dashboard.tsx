@@ -44,7 +44,9 @@ type IconName =
   | 'edit'
   | 'trend'
   | 'star'
-  | 'eye';
+  | 'eye'
+  | 'mail'
+  | 'phone';
 
 type DashboardBooking = Omit<GuideBooking, 'startDate' | 'endDate'> & {
   guest: string;
@@ -95,6 +97,8 @@ const icons: Record<IconName, ReactNode> = {
   trend: <><path d="m3 17 6-6 4 4 8-9" /><path d="M15 6h6v6" /></>,
   star: <><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.9L12 3Z" /></>,
   eye: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>,
+  phone: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z" />,
 };
 
 const navigation: { id: DashboardSection; label: string; icon: IconName }[] = [
@@ -264,6 +268,16 @@ export default function GuideProviderDashboard({ guide, onSave, switcher }: Guid
   const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({});
   const [replyOpen, setReplyOpen] = useState<number | null>(null);
   const [selectedBooking, setSelectedBooking] = useState<DashboardBooking | null>(null);
+
+  // Escape closes the booking details dialog.
+  useEffect(() => {
+    if (!selectedBooking) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedBooking(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedBooking]);
   const [searchQuery, setSearchQuery] = useState('');
   const [offerModalOpen, setOfferModalOpen] = useState(false);
   const [notice, setNotice] = useState('');
@@ -1159,34 +1173,99 @@ export default function GuideProviderDashboard({ guide, onSave, switcher }: Guid
 
       {selectedBooking ? (
         <div className="guide-modal-backdrop" role="presentation" onClick={() => setSelectedBooking(null)}>
-          <section className="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-booking-modal-title" onClick={(event) => event.stopPropagation()}>
-            <button className="guide-modal-close" type="button" aria-label="Close booking details" onClick={() => setSelectedBooking(null)}><Icon name="close" size={19} /></button>
-            <p className="guide-panel-eyebrow">Booking · #{selectedBooking.reference}</p>
-            <h2 id="guide-booking-modal-title">{selectedBooking.guest}</h2>
-            <p className="guide-modal-location"><Icon name="location" size={16} />{selectedBooking.traveler.country} · {statusLabels[selectedBooking.status]}</p>
-            <dl>
-              <div><dt>Tour dates</dt><dd>{formatDate(selectedBooking.startDate)}{selectedBooking.days > 1 ? ` – ${formatDate(selectedBooking.endDate)}` : ''}</dd></div>
-              <div><dt>Duration</dt><dd>{selectedBooking.days} {selectedBooking.days === 1 ? 'day' : 'days'}</dd></div>
-              <div><dt>Guests</dt><dd>{selectedBooking.guests}</dd></div>
-              <div><dt>Amount</dt><dd>{formatAmount(selectedBooking.amount)}</dd></div>
-              {selectedBooking.notes ? <div><dt>Notes</dt><dd>{selectedBooking.notes}</dd></div> : null}
-              {selectedBooking.traveler.email ? <div><dt>Email</dt><dd>{selectedBooking.traveler.email}</dd></div> : null}
-              {selectedBooking.traveler.phone ? <div><dt>Phone</dt><dd>{selectedBooking.traveler.phone}</dd></div> : null}
-            </dl>
-            {!selectedBooking.traveler.email && selectedBooking.status === 'PENDING' ? <p className="guide-small-note">Contact details are shared once you accept this request.</p> : null}
-            {selectedBooking.status === 'PENDING' ? (
-              <div className="guide-settings-form-actions">
-                <button className="guide-secondary-button" type="button" disabled={working} onClick={() => changeBookingStatus(selectedBooking, 'DECLINED')}>Decline</button>
-                <button className="guide-primary-button" type="button" disabled={working} onClick={() => changeBookingStatus(selectedBooking, 'CONFIRMED')}><Icon name="check" size={17} />Accept request</button>
+          <section className="booking-sheet" role="dialog" aria-modal="true" aria-labelledby="guide-booking-modal-title" onClick={(event) => event.stopPropagation()}>
+            <header className="booking-sheet-head">
+              <div className="booking-sheet-avatar" aria-hidden="true">{selectedBooking.initials}</div>
+              <div className="booking-sheet-title">
+                <p className="booking-sheet-eyebrow">Booking details</p>
+                <h2 id="guide-booking-modal-title">{selectedBooking.guest}</h2>
+                <p className="booking-sheet-sub">
+                  <Icon name="globe" size={14} />
+                  {selectedBooking.traveler.country}
+                </p>
               </div>
-            ) : null}
-            {selectedBooking.status === 'CONFIRMED' ? (
-              <div className="guide-settings-form-actions">
-                <button className="guide-secondary-button" type="button" disabled={working} onClick={() => changeBookingStatus(selectedBooking, 'CANCELLED')}>Cancel booking</button>
-                {today && selectedBooking.startDate <= today ? <button className="guide-primary-button" type="button" disabled={working} onClick={() => changeBookingStatus(selectedBooking, 'COMPLETED')}><Icon name="check" size={17} />Mark completed</button> : null}
+              <button className="booking-sheet-close" type="button" aria-label="Close booking details" onClick={() => setSelectedBooking(null)}><Icon name="close" size={18} /></button>
+              <div className="booking-sheet-tags">
+                <span className={`booking-sheet-status booking-sheet-status-${selectedBooking.status.toLowerCase()}`}>{statusLabels[selectedBooking.status]}</span>
+                <span className="booking-sheet-ref" title={selectedBooking.reference}>#{selectedBooking.reference}</span>
               </div>
-            ) : null}
-            <button className="guide-text-button" type="button" onClick={() => setSelectedBooking(null)}>Close details</button>
+            </header>
+
+            <div className="booking-sheet-body">
+              <div className="booking-sheet-stats">
+                <div>
+                  <span><Icon name="calendar" size={15} />Tour dates</span>
+                  <strong>{formatDate(selectedBooking.startDate)}{selectedBooking.days > 1 ? ` – ${formatDate(selectedBooking.endDate)}` : ''}</strong>
+                  <small>{new Intl.DateTimeFormat('en-US', { weekday: 'short', year: 'numeric' }).format(selectedBooking.startDate)}</small>
+                </div>
+                <div>
+                  <span><Icon name="clock" size={15} />Duration</span>
+                  <strong>{selectedBooking.days} {selectedBooking.days === 1 ? 'day' : 'days'}</strong>
+                  <small>{selectedBooking.tour}</small>
+                </div>
+                <div>
+                  <span><Icon name="profile" size={15} />Guests</span>
+                  <strong>{selectedBooking.guests}</strong>
+                  <small>{selectedBooking.guests === 1 ? 'traveller' : 'travellers'}</small>
+                </div>
+              </div>
+
+              <div className="booking-sheet-amount">
+                <span><Icon name="earnings" size={16} />Total amount</span>
+                <strong>{formatAmount(selectedBooking.amount)}</strong>
+              </div>
+
+              <section className="booking-sheet-section" aria-labelledby="booking-sheet-contact">
+                <h3 id="booking-sheet-contact">Traveller contact</h3>
+                {selectedBooking.traveler.email || selectedBooking.traveler.phone ? (
+                  <ul className="booking-sheet-contact">
+                    {selectedBooking.traveler.email ? (
+                      <li>
+                        <span className="booking-sheet-contact-icon"><Icon name="mail" size={16} /></span>
+                        <div><small>Email</small><a href={`mailto:${selectedBooking.traveler.email}`}>{selectedBooking.traveler.email}</a></div>
+                      </li>
+                    ) : null}
+                    {selectedBooking.traveler.phone ? (
+                      <li>
+                        <span className="booking-sheet-contact-icon"><Icon name="phone" size={16} /></span>
+                        <div><small>Phone</small><a href={`tel:${selectedBooking.traveler.phone.replace(/\s+/g, '')}`}>{selectedBooking.traveler.phone}</a></div>
+                      </li>
+                    ) : null}
+                  </ul>
+                ) : (
+                  <p className="booking-sheet-empty">
+                    {selectedBooking.status === 'PENDING' ? 'Contact details are shared once you accept this request.' : 'No contact details were shared.'}
+                  </p>
+                )}
+              </section>
+
+              {selectedBooking.notes ? (
+                <section className="booking-sheet-section" aria-labelledby="booking-sheet-notes">
+                  <h3 id="booking-sheet-notes">Traveller notes</h3>
+                  <p className="booking-sheet-notes">{selectedBooking.notes}</p>
+                </section>
+              ) : null}
+
+              <p className="booking-sheet-meta"><Icon name="bookings" size={14} />Requested on {formatLongDate(new Date(selectedBooking.createdAt))}</p>
+            </div>
+
+            <footer className="booking-sheet-foot">
+              <button className="booking-sheet-link" type="button" onClick={() => setSelectedBooking(null)}>Close</button>
+              <div className="booking-sheet-actions">
+                {selectedBooking.status === 'PENDING' ? (
+                  <>
+                    <button className="booking-sheet-btn booking-sheet-btn-danger" type="button" disabled={working} onClick={() => changeBookingStatus(selectedBooking, 'DECLINED')}>Decline</button>
+                    <button className="booking-sheet-btn booking-sheet-btn-primary" type="button" disabled={working} onClick={() => changeBookingStatus(selectedBooking, 'CONFIRMED')}><Icon name="check" size={16} />Accept request</button>
+                  </>
+                ) : null}
+                {selectedBooking.status === 'CONFIRMED' ? (
+                  <>
+                    <button className="booking-sheet-btn booking-sheet-btn-danger" type="button" disabled={working} onClick={() => changeBookingStatus(selectedBooking, 'CANCELLED')}>Cancel booking</button>
+                    {today && selectedBooking.startDate <= today ? <button className="booking-sheet-btn booking-sheet-btn-primary" type="button" disabled={working} onClick={() => changeBookingStatus(selectedBooking, 'COMPLETED')}><Icon name="check" size={16} />Mark completed</button> : null}
+                  </>
+                ) : null}
+              </div>
+            </footer>
           </section>
         </div>
       ) : null}

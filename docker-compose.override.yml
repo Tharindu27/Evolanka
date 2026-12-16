@@ -1,0 +1,6 @@
+# Local-only override: Windows has reserved host ports 5391-5490 on this machine, so
+# Postgres is published on 15432 instead of 5432. backend/.env points at this port.
+services:
+  postgres:
+    ports: !override
+      - "15432:5432"

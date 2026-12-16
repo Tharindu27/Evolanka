@@ -214,7 +214,7 @@ export default function ProviderPortalShell<T extends string>({
                 <span className="material-symbols-outlined text-base text-slate-400 transition group-open:rotate-180" aria-hidden="true">expand_more</span>
               </summary>
               <div className="mt-1 overflow-hidden rounded-xl border border-[#e6ebf4] bg-white p-1.5">
-                <Link href="/provider/main-page" className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-slate-600 transition hover:bg-[#f1f5fc] hover:text-[#001a43]">
+                <Link href="/provider/main-page/home"className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold text-slate-600 transition hover:bg-[#f1f5fc] hover:text-[#001a43]">
                   <span className="material-symbols-outlined text-base" aria-hidden="true">storefront</span>
                   Provider home
                 </Link>

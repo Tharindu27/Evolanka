@@ -76,17 +76,31 @@ export class ProfileService {
     if (!file) throw new BadRequestException('Choose an image to upload (field name "file")');
 
     const publicId = `${role}-${id}`;
+    const previousUrl = await this.currentImage(kind, id, role);
     const url =
       kind === 'profile'
         ? await this.cloudinary.uploadProfilePicture(file.buffer, publicId)
         : await this.cloudinary.uploadCoverPicture(file.buffer, publicId);
-    return this.saveImage(kind, id, role, url);
+    const profile = await this.saveImage(kind, id, role, url);
+    // A Cloudinary upload replaces the old image under the same public id; a local file has a new name each time.
+    if (previousUrl && previousUrl !== url) await this.cloudinary.deleteAccountImage(kind, publicId, previousUrl, true);
+    return profile;
   }
 
   private async removeImage(kind: 'profile' | 'cover', id: number, role: AuthRole) {
+    const previousUrl = await this.currentImage(kind, id, role);
     const profile = await this.saveImage(kind, id, role, null);
-    await this.cloudinary.deleteAccountImage(kind, `${role}-${id}`);
+    await this.cloudinary.deleteAccountImage(kind, `${role}-${id}`, previousUrl);
     return profile;
+  }
+
+  private async currentImage(kind: 'profile' | 'cover', id: number, role: AuthRole) {
+    const select = { profilePicture: true, coverPicture: true } as const;
+    const row =
+      role === 'tourist'
+        ? await this.prisma.tourist.findUnique({ where: { touristId: id }, select })
+        : await this.prisma.provider.findUnique({ where: { providerId: id }, select });
+    return (kind === 'profile' ? row?.profilePicture : row?.coverPicture) ?? null;
   }
 
   private async saveImage(kind: 'profile' | 'cover', id: number, role: AuthRole, url: string | null) {

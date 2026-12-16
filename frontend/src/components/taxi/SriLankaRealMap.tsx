@@ -60,6 +60,9 @@ export default function SriLankaRealMap({
         center: [pickup.lat || 6.9271, pickup.lng || 79.8612],
         zoom: 13,
         zoomControl: false,
+        // Leaflet's zoom animation queues a frame that remove() does not cancel: leaving the page mid-zoom
+        // (fitBounds runs on load) then crashes with "_leaflet_pos" on the next page. Panning stays animated.
+        zoomAnimation: false,
       });
 
       L.tileLayer(mapTiles.url, mapTiles.options).addTo(map);

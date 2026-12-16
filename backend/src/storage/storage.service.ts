@@ -55,6 +55,15 @@ export class StorageService {
     return `${base}/uploads/${relativePath.slice(PUBLIC_FOLDER.length + 1)}`;
   }
 
+  // The reverse of publicUrl: the stored path of a file this server serves, or null for any other address.
+  pathFromPublicUrl(url: string | null | undefined) {
+    const base = (process.env.API_PUBLIC_URL || `http://localhost:${process.env.PORT ?? 4000}`).replace(/\/$/, '');
+    const prefix = `${base}/uploads/`;
+    if (!url?.startsWith(prefix)) return null;
+    const rest = url.slice(prefix.length).split(/[?#]/)[0];
+    return rest && !rest.split('/').includes('..') ? `${PUBLIC_FOLDER}/${rest}` : null;
+  }
+
   private resolvePath(relativePath: string) {
     const target = resolve(this.root, relativePath);
     if (!target.startsWith(this.root + sep)) throw new Error('Invalid storage path');

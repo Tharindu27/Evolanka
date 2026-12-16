@@ -85,6 +85,7 @@ export default function LocationPickerMap({ lat, lng, label, onPick }: LocationP
         minZoom: 7,
         maxBounds: SRI_LANKA_BOUNDS,
         maxBoundsViscosity: 0.8,
+        zoomAnimation: false, // see SriLankaRealMap: a pending zoom frame crashes after remove()
       });
       L.tileLayer(mapTiles.url, mapTiles.options).addTo(map);
 

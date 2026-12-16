@@ -61,7 +61,6 @@ type VehicleDraft = {
   transmission: 'Automatic' | 'Manual';
   fuel: string;
   plate: string;
-  location: string;
 };
 
 const navigation: { id: DashboardSection; label: string; icon: IconName }[] = [
@@ -138,7 +137,6 @@ const initialVehicleDraft: VehicleDraft = {
   transmission: 'Automatic',
   fuel: 'Petrol',
   plate: '',
-  location: '',
 };
 
 const vehicleStatusLabel: Record<VehicleStatus, string> = {
@@ -193,14 +191,15 @@ function formatRupees(amount: number) {
   return `Rs. ${amount.toLocaleString('en-LK')}`;
 }
 
+const vehicleCategoryLabels: Record<VehicleCategory, string> = {
+  car: 'Car',
+  suv: 'SUV',
+  van: 'Van',
+  motorbike: 'Motorbike',
+};
+
 function categoryLabel(category: VehicleCategory) {
-  const labels: Record<VehicleCategory, string> = {
-    car: 'Car',
-    motorbike: 'Motorbike',
-    suv: 'SUV',
-    van: 'Van',
-  };
-  return labels[category];
+  return vehicleCategoryLabels[category];
 }
 
 function fleetStatusClass(status: VehicleStatus) {
@@ -346,7 +345,7 @@ export default function RentalProviderDashboard({ rentalId }: { rentalId?: numbe
     () =>
       fleet.filter((vehicle) => {
         const matchesStatus = fleetFilter === 'all' || vehicle.status === fleetFilter;
-        const matchesQuery = `${vehicle.name} ${vehicle.plate} ${vehicle.location ?? ''}`.toLowerCase().includes(normalizedQuery);
+        const matchesQuery = `${vehicle.name} ${vehicle.plate} ${categoryLabel(vehicle.category)}`.toLowerCase().includes(normalizedQuery);
         return matchesStatus && matchesQuery;
       }),
     [fleet, fleetFilter, normalizedQuery],
@@ -440,7 +439,6 @@ export default function RentalProviderDashboard({ rentalId }: { rentalId?: numbe
       transmission: vehicleDraft.transmission,
       fuel: vehicleDraft.fuel.trim(),
       plate: vehicleDraft.plate.trim(),
-      location: vehicleDraft.location.trim() || undefined,
     };
 
     setWorking(true);
@@ -634,7 +632,7 @@ export default function RentalProviderDashboard({ rentalId }: { rentalId?: numbe
           </div>
           <div className="rental-provider-table-scroll">
             <table className="rental-provider-table rental-provider-fleet-table">
-              <thead><tr><th>Vehicle</th><th>Status</th><th>Location</th><th>Daily rate</th><th><span className="rental-provider-visually-hidden">Actions</span></th></tr></thead>
+              <thead><tr><th>Vehicle</th><th>Status</th><th>Specs</th><th>Daily rate</th><th><span className="rental-provider-visually-hidden">Actions</span></th></tr></thead>
               <tbody>
                 {filteredFleet.map((vehicle) => (
                   <tr key={vehicle.vehicleId}>
@@ -645,7 +643,7 @@ export default function RentalProviderDashboard({ rentalId }: { rentalId?: numbe
                       </div>
                     </td>
                     <td>{renderStatus(vehicle.status)}</td>
-                    <td><span className="rental-provider-table-main">{vehicle.location ?? 'Not set'}</span><small className="rental-provider-table-secondary">{vehicle.seats} seats · {vehicle.transmission}</small></td>
+                    <td><span className="rental-provider-table-main">{vehicle.seats} seats · {vehicle.transmission}</span><small className="rental-provider-table-secondary">{vehicle.fuel}</small></td>
                     <td><strong>{formatRupees(vehicle.dailyRate)}</strong><small className="rental-provider-table-secondary">per day</small></td>
                     <td>
                       <div className="rental-provider-row-actions">
@@ -680,11 +678,12 @@ export default function RentalProviderDashboard({ rentalId }: { rentalId?: numbe
             <div className="rental-provider-insight"><Icon name="warning" size={18} /><p><strong>Service tip</strong><span>Mark a vehicle for maintenance from the table above when it is due for service; switch it back to make it bookable again.</span></p></div>
           </section>
           <section className="rental-provider-panel rental-provider-fleet-location">
-            <p className="rental-provider-eyebrow">Pickup locations</p>
-            <h2>Regional distribution</h2>
-            <div><Icon name="location" size={18} /><span>Colombo 07</span><strong>{fleet.filter((vehicle) => (vehicle.location ?? '').includes('Colombo')).length}</strong></div>
-            <div><Icon name="location" size={18} /><span>Airport / Negombo</span><strong>{fleet.filter((vehicle) => /airport|negombo/i.test(vehicle.location ?? '')).length}</strong></div>
-            <p>GPS positioning and live vehicle tracking are not connected.</p>
+            <p className="rental-provider-eyebrow">Your vehicles</p>
+            <h2>Fleet mix</h2>
+            {(Object.keys(vehicleCategoryLabels) as VehicleCategory[]).map((category) => (
+              <div key={category}><Icon name="fleet" size={18} /><span>{vehicleCategoryLabels[category]}</span><strong>{fleet.filter((vehicle) => vehicle.category === category).length}</strong></div>
+            ))}
+            <p>Counts update as you add or remove vehicles.</p>
           </section>
         </div>
       </>
@@ -1062,7 +1061,6 @@ export default function RentalProviderDashboard({ rentalId }: { rentalId?: numbe
                 <label>Fuel type<input value={vehicleDraft.fuel} onChange={(event) => setVehicleDraft((current) => ({ ...current, fuel: event.target.value }))} placeholder="Petrol" required /></label>
                 <label>Registration / plate<input value={vehicleDraft.plate} onChange={(event) => setVehicleDraft((current) => ({ ...current, plate: event.target.value }))} placeholder="e.g. WP CAB-1234" required /></label>
               </div>
-              <label>Pickup location<input value={vehicleDraft.location} onChange={(event) => setVehicleDraft((current) => ({ ...current, location: event.target.value }))} placeholder="e.g. Colombo 07" /></label>
               <button className="rental-provider-button rental-provider-button-primary" type="submit" disabled={working}><Icon name="add" size={16} />{working ? 'Adding…' : 'Add to fleet'}</button>
             </form>
           </section>
@@ -1083,7 +1081,6 @@ export default function RentalProviderDashboard({ rentalId }: { rentalId?: numbe
               <span>Seats <b>{vehicleDetails.seats}</b></span>
               <span>Transmission <b>{vehicleDetails.transmission}</b></span>
               <span>Fuel <b>{vehicleDetails.fuel}</b></span>
-              <span>Location <b>{vehicleDetails.location ?? 'Not set'}</b></span>
             </div>
             <div className="rental-provider-request-actions">
               <button

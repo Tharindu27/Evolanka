@@ -1,7 +1,7 @@
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { v2 as cloudinary } from 'cloudinary';
 import { randomUUID } from 'node:crypto';
-import { StorageService } from '../storage/storage.service';
+import { PRIVATE_FOLDER, PUBLIC_FOLDER, StorageService } from '../storage/storage.service';
 
 type UploadedDocument = { buffer: Buffer; mimetype: string };
 type CloudinaryAsset = { resourceType: 'image' | 'raw'; deliveryType: 'upload' | 'authenticated'; publicId: string; format: string };
@@ -27,7 +27,9 @@ export class ProviderDocumentsService {
   }
 
   async save(file: UploadedDocument, folder: string, isPublic: boolean): Promise<string> {
-    this.assertConfigured();
+    // Without Cloudinary keys (local development) the file is kept in the local uploads folder, which read,
+    // publicUrl and remove already handle.
+    if (!this.isConfigured()) return this.storage.save(file, `${isPublic ? PUBLIC_FOLDER : PRIVATE_FOLDER}/${folder}`);
     const isPdf = file.mimetype === 'application/pdf';
 
     try {
@@ -119,10 +121,8 @@ export class ProviderDocumentsService {
       : { resourceType, deliveryType, publicId: path, format: '' };
   }
 
-  private assertConfigured() {
+  private isConfigured() {
     const { cloud_name, api_key, api_secret } = cloudinary.config();
-    if (!cloud_name || !api_key || !api_secret) {
-      throw new ServiceUnavailableException('Document uploads are not configured');
-    }
+    return Boolean(cloud_name && api_key && api_secret);
   }
 }
