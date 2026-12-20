@@ -96,6 +96,7 @@ export default function CustomerWishlistPage() {
     }
   };
 
+  const savedLocations = items.filter((item) => item.kind === 'location').length;
   const countFor = (tab: Tab) => (tab === 'all' ? items.length : items.filter((item) => item.kind === tab).length);
   const visibleItems = activeTab === 'all' ? items : items.filter((item) => item.kind === activeTab);
 
@@ -106,12 +107,31 @@ export default function CustomerWishlistPage() {
 
         <main className="flex-1 overflow-y-auto bg-[#f3f5fa] px-8 py-8 lg:px-10">
           <div className="max-w-[1120px]">
-            <h1 className="brand-page-title text-4xl font-black tracking-[-0.05em]">Wishlist</h1>
-            <p className="brand-page-subtitle mt-2 text-base">Locations, tour guides and rental services you saved for your Sri Lankan trip.</p>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h1 className="brand-page-title text-4xl font-black tracking-[-0.05em]">Wishlist</h1>
+                <p className="brand-page-subtitle mt-2 text-base">
+                  Locations, tour guides and rental services you saved for your Sri Lankan trip.
+                </p>
+              </div>
+              {status === 'ready' && savedLocations > 0 ? (
+                <Link
+                  href="/trip-plan?from=wishlist"
+                  className="btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold shadow-[0_12px_25px_rgba(13,74,190,0.28)] transition"
+                >
+                  <svg viewBox="0 0 24 24" className="h-4 w-4 stroke-current" fill="none" strokeWidth="2" aria-hidden="true">
+                    <path d="M9 18l-5 2V6l5-2 6 2 5-2v14l-5 2-6-2Z M9 4v14 M15 6v14" />
+                  </svg>
+                  Create my favorite itinerary
+                </Link>
+              ) : null}
+            </div>
 
             {status === 'signed-out' ? (
               <Notice title="Sign in to see your wishlist">
-                <p className="brand-page-subtitle mt-2 max-w-md text-sm">Your saved places, guides and rentals are kept with your traveler account.</p>
+                <p className="brand-page-subtitle mt-2 max-w-md text-sm">
+                  Your saved places, guides and rentals are kept with your traveler account.
+                </p>
                 <Link
                   href={`/auth/login?next=${encodeURIComponent('/customer/profile/wishlist')}`}
                   className="btn-primary mt-6 inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold shadow-[0_12px_25px_rgba(13,74,190,0.28)] transition"
@@ -156,7 +176,10 @@ export default function CustomerWishlistPage() {
                 </div>
 
                 {error ? (
-                  <p role="alert" className="mt-5 rounded-xl border border-[#f3c9cb] bg-[#fff1f1] px-4 py-3 text-sm font-semibold text-[#a3141a]">
+                  <p
+                    role="alert"
+                    className="mt-5 rounded-xl border border-[#f3c9cb] bg-[#fff1f1] px-4 py-3 text-sm font-semibold text-[#a3141a]"
+                  >
                     {error}
                   </p>
                 ) : null}
@@ -174,7 +197,9 @@ export default function CustomerWishlistPage() {
                     ))}
                   </div>
                 ) : (
-                  <Notice title={activeTab === 'all' ? 'Your wishlist is empty' : `No saved ${WISHLIST_KIND_LABELS[activeTab].toLowerCase()} yet`}>
+                  <Notice
+                    title={activeTab === 'all' ? 'Your wishlist is empty' : `No saved ${WISHLIST_KIND_LABELS[activeTab].toLowerCase()} yet`}
+                  >
                     <p className="brand-page-subtitle mt-2 max-w-md text-sm">
                       Tap the heart on a location, tour guide or rental service to save it here.
                     </p>

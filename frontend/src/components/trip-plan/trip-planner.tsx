@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
@@ -29,6 +30,7 @@ import {
   type TripPlan,
 } from '@/lib/trip-planner-api';
 import { usePlaces } from '@/lib/use-places';
+import { fetchWishlist } from '@/lib/wishlist-api';
 
 import { CategoryPicker, ChosenPlaces, TownRoutePicker } from './place-pickers';
 import { EndPicker, labelClass, inputClass, StartPicker } from './point-pickers';
@@ -47,6 +49,8 @@ type Initial = {
   timing?: 'exact' | 'flexible';
   editId?: number;
   plan?: TripPlan;
+  // Set when the trip starts from the traveler's wishlist: how many locations were saved there.
+  wishlistCount?: number;
 };
 
 const cardClass = 'rounded-[1.5rem] border border-[#dfe8f4] bg-white shadow-[0_18px_50px_rgba(0,26,67,0.06)]';
@@ -82,19 +86,6 @@ const blank: Initial = {
   hotelChoices: {},
 };
 
-const COUNT_OPTIONS: { id: CountMode; title: string; note: string }[] = [
-  {
-    id: 'travel',
-    title: 'Include travel days',
-    note: 'From departure to return. Every day counts, including the days spent driving between places.',
-  },
-  {
-    id: 'destination',
-    title: 'Destination days only',
-    note: 'Exclude transit time. Long drives get travel days of their own that are not counted.',
-  },
-];
-
 function Step({ n, title, note, children }: { n: number; title: string; note?: string; children: React.ReactNode }) {
   return (
     <section className={`${cardClass} p-6 sm:p-7`}>
@@ -119,12 +110,17 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
   const [timing, setTiming] = useState<'exact' | 'flexible'>(initial.timing ?? (initial.startDate ? 'exact' : 'flexible'));
   const [startDate, setStartDate] = useState(initial.startDate ?? '');
   const tripDate = timing === 'exact' ? startDate : '';
-  const [countMode, setCountMode] = useState<CountMode>(initial.countMode);
+  // Every day counts, from departure to return.
+  const countMode: CountMode = 'travel';
   const [start, setStart] = useState<StartPoint | null>(initial.start);
   const [endMode, setEndMode] = useState<EndMode>(initial.endMode);
   const [endPoint, setEndPoint] = useState<StartPoint | null>(initial.end);
   const end = endMode === 'same' ? start : endMode === 'other' ? endPoint : null;
-  const [selected, setSelected] = useState<number[]>(() => initial.locationIds.filter((id) => known.has(id)));
+  // A wishlist can hold places without a map position yet; the planner cannot route to those.
+  const mapped = new Set(places.filter((place) => place.coordinates).map((place) => Number(place.id)));
+  const [selected, setSelected] = useState<number[]>(() =>
+    initial.locationIds.filter((id) => known.has(id) && (initial.wishlistCount === undefined || mapped.has(id))).slice(0, MAX_TRIP_PLACES),
+  );
   // Places left out for now to see the trip without them. They stay in the list and can come back.
   const [skipped, setSkipped] = useState<number[]>(() => (initial.skipped ?? []).filter((id) => known.has(id)));
   const active = selected.filter((id) => !skipped.includes(id));
@@ -161,7 +157,6 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
     setTiming('flexible');
     setDays(5);
     setStartDate('');
-    setCountMode('travel');
     setStart(null);
     setEndMode('same');
     setEndPoint(null);
@@ -440,6 +435,10 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
         and the stays nearby.
       </p>
 
+      {initial.wishlistCount !== undefined ? (
+        <WishlistNotice saved={initial.wishlistCount} added={initial.locationIds.filter((id) => mapped.has(id)).length} />
+      ) : null}
+
       <div className="mt-8 space-y-6">
         <Step n={1} title="Trip details">
           <div>
@@ -501,12 +500,7 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
                   <p className={labelClass}>End date</p>
                   <p className="flex min-h-[46px] items-center rounded-xl border border-dashed border-[#dfe7f5] px-4 text-sm font-semibold text-[#001a43]">
                     {startDate ? (
-                      <span>
-                        {endDateOf(startDate, days)}
-                        {countMode === 'destination' ? (
-                          <span className="block text-xs font-normal text-[#6d7280]">plus any travel days</span>
-                        ) : null}
-                      </span>
+                      <span>{endDateOf(startDate, days)}</span>
                     ) : (
                       <span className="font-normal text-[#9aa3b5]">Pick a start date</span>
                     )}
@@ -518,42 +512,6 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
                 No fixed dates. We work out how many days your places need and lay the plan out as Day 1, Day 2 and so on.
               </p>
             )}
-          </div>
-
-          <div className="mt-6">
-            <p className={labelClass}>How should we count your days?</p>
-            <div className="grid gap-3 md:grid-cols-2" role="radiogroup" aria-label="How should we count your days?">
-              {COUNT_OPTIONS.map((option) => {
-                const active = countMode === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setCountMode(option.id)}
-                    className={[
-                      'flex items-start gap-3 rounded-2xl border px-4 py-3.5 text-left transition',
-                      active ? 'border-[#001a43] bg-[#f3f6fc] ring-1 ring-[#001a43]' : 'border-[#dfe7f5] bg-white hover:bg-[#f8fafd]',
-                    ].join(' ')}
-                  >
-                    <span
-                      className={[
-                        'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2',
-                        active ? 'border-[#001a43]' : 'border-[#c9d5ea]',
-                      ].join(' ')}
-                      aria-hidden="true"
-                    >
-                      {active ? <span className="h-2.5 w-2.5 rounded-full bg-[#001a43]" /> : null}
-                    </span>
-                    <span>
-                      <span className="block text-sm font-bold text-[#001a43]">{option.title}</span>
-                      <span className="block text-xs text-[#6d7280]">{option.note}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
           </div>
         </Step>
 
@@ -657,7 +615,35 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
   );
 }
 
-export default function TripPlanner({ editId, resume }: { editId?: string; resume?: boolean }) {
+function WishlistNotice({ saved, added }: { saved: number; added: number }) {
+  const shown = Math.min(added, MAX_TRIP_PLACES);
+  const missing = saved - added;
+  return (
+    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#d9e4f7] bg-[#f3f7ff] px-5 py-4 text-sm text-[#33415c]">
+      <p>
+        {saved === 0 ? (
+          'Your wishlist has no locations yet. Tap the heart on a place to save it, or pick places below.'
+        ) : (
+          <>
+            <span className="font-bold text-[#001a43]">
+              {shown} favorite {shown === 1 ? 'place' : 'places'} from your wishlist
+            </span>{' '}
+            {shown === 1 ? 'is' : 'are'} in this trip. Add or remove places below, then optimize.
+            {missing > 0
+              ? ` ${missing} saved ${missing === 1 ? 'place has' : 'places have'} no map position yet and could not be added.`
+              : ''}
+            {added > MAX_TRIP_PLACES ? ` A trip holds up to ${MAX_TRIP_PLACES} places.` : ''}
+          </>
+        )}
+      </p>
+      <Link href="/customer/profile/wishlist" className="text-xs font-bold text-[#0d4abe] hover:underline">
+        Back to wishlist
+      </Link>
+    </div>
+  );
+}
+
+export default function TripPlanner({ editId, resume, fromWishlist }: { editId?: string; resume?: boolean; fromWishlist?: boolean }) {
   const { places, failed } = usePlaces();
   const [setup, setSetup] = useState<{ towns: Town[]; initial: Initial } | null>(null);
   const [error, setError] = useState('');
@@ -669,7 +655,7 @@ export default function TripPlanner({ editId, resume }: { editId?: string; resum
       const towns = await fetchTowns();
       // Back from sign-in with an unsaved plan: show its route again, ready to save.
       if (draft) {
-        const countMode = draft.countMode ?? 'travel';
+        const countMode = 'travel' as const;
         const plan = await optimizeTrip({ ...draft, countMode });
         return {
           towns,
@@ -684,6 +670,13 @@ export default function TripPlanner({ editId, resume }: { editId?: string; resum
             plan,
           },
         };
+      }
+      // From the wishlist: a new trip with the saved locations already picked.
+      if (fromWishlist) {
+        if (!getToken('tourist')) throw new Error('Sign in to plan a trip from your wishlist.');
+        const saved = (await fetchWishlist()).filter((item) => item.kind === 'location').map((item) => item.id);
+        clearWorkingTrip();
+        return { towns, initial: { ...blank, name: 'My favorite itinerary', locationIds: saved, wishlistCount: saved.length } };
       }
       // Back from a place page: carry on with the plan in progress.
       const working = readWorkingTrip();
@@ -726,7 +719,7 @@ export default function TripPlanner({ editId, resume }: { editId?: string; resum
     return () => {
       alive = false;
     };
-  }, [editId, resume]);
+  }, [editId, resume, fromWishlist]);
 
   if (failed || error) {
     return <p className="py-20 text-center text-sm text-[#6d7280]">{error || 'Could not load locations. Please try again shortly.'}</p>;
