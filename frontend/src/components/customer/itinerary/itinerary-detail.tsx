@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 
 import RouteView from '@/components/trip-plan/route-view';
 import { getErrorMessage, getToken } from '@/lib/api';
-import { deleteItinerary, fetchItinerary, formatLongDate, type SavedItinerary } from '@/lib/trip-planner-api';
+import { deleteItinerary, fetchItinerary, formatLongDate, isCurrentPlan, type SavedItinerary } from '@/lib/trip-planner-api';
 
 const backLink = (
   <Link href="/customer/profile/itinerary" className="text-sm font-semibold text-[#0d4abe] hover:underline">
@@ -73,6 +73,7 @@ export default function ItineraryDetail({ itineraryId }: { itineraryId: string }
           <p className="brand-page-subtitle mt-2 text-base">
             {itinerary.startDate ? `${formatLongDate(itinerary.startDate)} · ` : ''}
             {itinerary.days} day{itinerary.days === 1 ? '' : 's'} from {itinerary.start.name}
+            {itinerary.end && itinerary.end.name !== itinerary.start.name ? ` to ${itinerary.end.name}` : ''}
           </p>
         </div>
 
@@ -96,7 +97,14 @@ export default function ItineraryDetail({ itineraryId }: { itineraryId: string }
       {error ? <p className="mt-4 text-sm font-semibold text-[#b3141a]">{error}</p> : null}
 
       <div className="mt-8">
-        <RouteView plan={plan} startDate={itinerary.startDate} hotelChoices={itinerary.hotelChoices} />
+        {isCurrentPlan(plan) ? (
+          <RouteView plan={plan} startDate={itinerary.startDate} hotelChoices={itinerary.hotelChoices} />
+        ) : (
+          <div className="rounded-[1.5rem] border border-dashed border-[#c9d5ea] bg-white px-6 py-12 text-center">
+            <h2 className="text-lg font-black text-[#001a43]">This trip was planned with an older version of the planner.</h2>
+            <p className="mt-2 text-sm text-[#6d7280]">Open it in the planner and save it again to get the day-by-day plan.</p>
+          </div>
+        )}
       </div>
     </div>
   );

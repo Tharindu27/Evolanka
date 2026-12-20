@@ -16,7 +16,11 @@ import {
   JwtAuthGuard,
   type AuthRequest,
 } from '../common/guards/jwt-auth.guard';
-import { OptimizeTripDto, SaveItineraryDto } from './dto/trip-plan.dto';
+import {
+  OptimizeTripDto,
+  SaveItineraryDto,
+  TownRouteDto,
+} from './dto/trip-plan.dto';
 import { TripPlannerService } from './trip-planner.service';
 
 // Planning is open to everyone; saving needs a traveler account.
@@ -33,6 +37,12 @@ export class TripPlannerController {
   @HttpCode(200)
   optimize(@Body() dto: OptimizeTripDto) {
     return this.planner.optimize(dto);
+  }
+
+  @Post('town-route')
+  @HttpCode(200)
+  townRoute(@Body() dto: TownRouteDto) {
+    return this.planner.townRoute(dto);
   }
 }
 

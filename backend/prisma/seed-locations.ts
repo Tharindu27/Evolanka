@@ -1,27 +1,51 @@
 // Adds the real Sri Lankan places in seed-data/locations.ts as approved locations.
-// Safe to run more than once: a place whose name already exists is skipped.
+// Safe to run more than once: a place whose name already exists is skipped, except that its
+// visit length is filled in when it has none yet.
 // Run: npx ts-node prisma/seed-locations.ts
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { LocationStatus, LocationSubmitter, PrismaClient } from '@prisma/client';
-import { SEED_LOCATIONS, ticketNoteFor } from './seed-data/locations';
+import {
+  LocationStatus,
+  LocationSubmitter,
+  PrismaClient,
+} from '@prisma/client';
+import {
+  SEED_LOCATIONS,
+  ticketNoteFor,
+  VISIT_MINUTES,
+} from './seed-data/locations';
 
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 
 async function main() {
-  const existing = await prisma.location.findMany({ select: { name: true } });
-  const taken = new Set(existing.map((row) => row.name.trim().toLowerCase()));
+  const existing = await prisma.location.findMany({
+    select: { locationId: true, name: true, visitMinutes: true },
+  });
+  const taken = new Map(
+    existing.map((row) => [row.name.trim().toLowerCase(), row]),
+  );
   const now = new Date();
   let added = 0;
 
   for (const location of SEED_LOCATIONS) {
-    if (taken.has(location.name.toLowerCase())) {
-      console.log(`skip  ${location.name} (already exists)`);
+    const visitMinutes = VISIT_MINUTES[location.name] ?? null;
+    const row = taken.get(location.name.toLowerCase());
+    if (row) {
+      if (row.visitMinutes == null && visitMinutes != null) {
+        await prisma.location.update({
+          where: { locationId: row.locationId },
+          data: { visitMinutes },
+        });
+        console.log(`visit ${location.name} · ${visitMinutes} min`);
+      } else console.log(`skip  ${location.name} (already exists)`);
       continue;
     }
     await prisma.location.create({
       data: {
         ...location,
+        visitMinutes,
         ticketNote: ticketNoteFor(location),
         status: LocationStatus.APPROVED,
         reviewedAt: now,
@@ -32,7 +56,9 @@ async function main() {
     added += 1;
     console.log(`added ${location.name} · ${location.province}`);
   }
-  console.log(`\nDone: ${added} added, ${SEED_LOCATIONS.length - added} skipped.`);
+  console.log(
+    `\nDone: ${added} added, ${SEED_LOCATIONS.length - added} skipped.`,
+  );
 }
 
 main()

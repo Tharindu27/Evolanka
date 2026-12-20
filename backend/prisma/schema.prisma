@@ -140,6 +140,8 @@ model Location {
   latitude          Float?
   longitude         Float?
   travelTips        String[]
+  // Minutes a typical visit takes; the trip planner falls back to a per-category estimate when unset.
+  visitMinutes      Int?
 
   status          LocationStatus @default(PENDING)
   rejectionReason String?
@@ -702,6 +704,12 @@ model Itinerary {
   startName    String
   startLat     Float
   startLng     Float
+  // Where the trip ends; null when it simply ends at the last place.
+  endName      String?
+  endLat       Float?
+  endLng       Float?
+  // "travel": the day count includes travel days; "destination": transfers to and from the trip are not counted.
+  countMode    String    @default("travel")
   locationIds  Int[]
   // Cluster index (as a string) -> chosen stay id
   hotelChoices Json      @default("{}")
@@ -737,4 +745,16 @@ model WishlistItem {
   @@unique([touristId, tourGuideId])
   @@unique([touristId, rentalId])
   @@index([touristId, createdAt])
+}
+
+// Cached road distance and drive time between two points, from OpenRouteService.
+// Points are keyed as "lat,lng" rounded to 4 decimals (about 11 m).
+model RoadLeg {
+  fromKey   String
+  toKey     String
+  km        Float
+  minutes   Float
+  createdAt DateTime @default(now())
+
+  @@id([fromKey, toKey])
 }

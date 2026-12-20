@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
@@ -9,6 +8,7 @@ import { getErrorMessage, getToken } from '@/lib/api';
 import type { Place } from '@/lib/places';
 import {
   clearDraft,
+  clearWorkingTrip,
   createItinerary,
   fetchItinerary,
   fetchTowns,
@@ -18,9 +18,10 @@ import {
   readDraft,
   readWorkingTrip,
   saveDraft,
-  clearWorkingTrip,
-  writeWorkingTrip,
   updateItinerary,
+  writeWorkingTrip,
+  type CountMode,
+  type EndMode,
   type HotelChoices,
   type StartPoint,
   type Town,
@@ -29,20 +30,26 @@ import {
 } from '@/lib/trip-planner-api';
 import { usePlaces } from '@/lib/use-places';
 
-type Initial = Omit<TripInput, 'start' | 'days'> & {
+import { CategoryPicker, ChosenPlaces, TownRoutePicker } from './place-pickers';
+import { EndPicker, labelClass, inputClass, StartPicker } from './point-pickers';
+
+type Initial = {
+  name: string;
   days: number;
+  startDate: string;
   start: StartPoint | null;
+  endMode: EndMode;
+  end: StartPoint | null;
+  countMode: CountMode;
+  locationIds: number[];
+  skipped?: number[];
+  hotelChoices: HotelChoices;
   timing?: 'exact' | 'flexible';
   editId?: number;
   plan?: TripPlan;
 };
 
 const cardClass = 'rounded-[1.5rem] border border-[#dfe8f4] bg-white shadow-[0_18px_50px_rgba(0,26,67,0.06)]';
-const inputClass =
-  'w-full rounded-xl border border-[#dfe7f5] bg-[#f3f6fc] px-4 py-3 text-sm text-[#001a43] outline-none transition placeholder:text-[#9aa3b5] focus:border-[#001a43]/30 focus:bg-white focus:ring-4 focus:ring-[#001a43]/5';
-const labelClass = 'mb-1.5 block text-[0.72rem] font-bold uppercase tracking-[0.06em] text-[#4e5568]';
-const PAGE = 9;
-const GPS_NAME = 'My current location';
 
 // Local YYYY-MM-DD, so the earliest pickable date is today where the traveler is.
 const today = () => {
@@ -53,25 +60,40 @@ const today = () => {
 const endDateOf = (start: string, days: number) => {
   const date = new Date(`${start}T00:00:00`);
   date.setDate(date.getDate() + days - 1);
-  return date.toLocaleDateString('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 };
 
-// Sri Lanka's bounding box; a GPS fix outside it cannot start a route here.
-const inSriLanka = ({ lat, lng }: { lat: number; lng: number }) => lat > 5.5 && lat < 10.2 && lng > 79.3 && lng < 82.2;
+const samePoint = (a: StartPoint | null | undefined, b: StartPoint | null | undefined) =>
+  Boolean(a && b && a.name === b.name && a.lat === b.lat && a.lng === b.lng);
+
+// Saved trips keep the end point itself; the form works with "same as start", "other" or "none".
+const endModeOf = (start: StartPoint | null, end: StartPoint | null | undefined): EndMode =>
+  !end ? 'none' : samePoint(start, end) ? 'same' : 'other';
 
 const blank: Initial = {
   name: '',
   days: 5,
   startDate: '',
   start: null,
+  endMode: 'same',
+  end: null,
+  countMode: 'travel',
   locationIds: [],
   hotelChoices: {},
 };
+
+const COUNT_OPTIONS: { id: CountMode; title: string; note: string }[] = [
+  {
+    id: 'travel',
+    title: 'Include travel days',
+    note: 'From departure to return. Every day counts, including the days spent driving between places.',
+  },
+  {
+    id: 'destination',
+    title: 'Destination days only',
+    note: 'Exclude transit time. Long drives get travel days of their own that are not counted.',
+  },
+];
 
 function Step({ n, title, note, children }: { n: number; title: string; note?: string; children: React.ReactNode }) {
   return (
@@ -88,351 +110,6 @@ function Step({ n, title, note, children }: { n: number; title: string; note?: s
   );
 }
 
-function StartPicker({
-  towns,
-  value,
-  onChange,
-}: {
-  towns: Town[];
-  value: StartPoint | null;
-  onChange: (start: StartPoint | null) => void;
-}) {
-  const airport = towns.find((town) => town.id === 'bia');
-  const places = towns.filter((town) => town.kind !== 'airport').sort((a, b) => a.name.localeCompare(b.name));
-
-  const [mode, setMode] = useState<'airport' | 'gps' | 'other' | null>(() => {
-    if (!value) return null;
-    if (value.name === airport?.name) return 'airport';
-    return value.name === GPS_NAME ? 'gps' : 'other';
-  });
-  const [query, setQuery] = useState('');
-  const [open, setOpen] = useState(false);
-  const [locating, setLocating] = useState(false);
-  const [gpsError, setGpsError] = useState('');
-
-  const needle = query.trim().toLowerCase();
-  const matches = needle ? places.filter((town) => `${town.name} ${town.district}`.toLowerCase().includes(needle)) : places;
-
-  const pick = (town: Town) => {
-    onChange({ name: town.name, lat: town.lat, lng: town.lng });
-    setQuery('');
-    setOpen(false);
-  };
-
-  const chooseAirport = () => {
-    setMode('airport');
-    setGpsError('');
-    if (airport) pick(airport);
-  };
-
-  const chooseOther = () => {
-    setMode('other');
-    setGpsError('');
-    onChange(null);
-    setOpen(true);
-  };
-
-  const useLocation = () => {
-    setMode('gps');
-    onChange(null);
-    if (!navigator.geolocation) {
-      setGpsError('Location is not available in this browser. Choose the airport or another town.');
-      return;
-    }
-    setLocating(true);
-    setGpsError('');
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setLocating(false);
-        const point = { lat: coords.latitude, lng: coords.longitude };
-        if (!inSriLanka(point)) {
-          setGpsError('You seem to be outside Sri Lanka. Choose the airport or another town instead.');
-          return;
-        }
-        onChange({ name: GPS_NAME, lat: Number(point.lat.toFixed(5)), lng: Number(point.lng.toFixed(5)) });
-      },
-      () => {
-        setLocating(false);
-        setGpsError('Could not get your location. Allow location access, or choose the airport or another town.');
-      },
-      { timeout: 10_000 },
-    );
-  };
-
-  const options = [
-    { id: 'airport', icon: '✈', title: 'Airport', note: 'Bandaranaike International (BIA), Katunayake', onClick: chooseAirport },
-    {
-      id: 'gps',
-      icon: '◎',
-      title: 'Use my current location',
-      note: locating ? 'Finding you…' : 'Start from where you are now',
-      onClick: useLocation,
-    },
-    { id: 'other', icon: '⌕', title: 'Other', note: 'Search any town in Sri Lanka', onClick: chooseOther },
-  ] as const;
-
-  return (
-    <div>
-      <div className="grid gap-3 md:grid-cols-3" role="radiogroup" aria-label="Journey start">
-        {options.map((option) => {
-          const active = mode === option.id;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              onClick={option.onClick}
-              className={[
-                'flex items-center gap-3 rounded-2xl border px-4 py-3.5 text-left transition',
-                active ? 'border-[#001a43] bg-[#f3f6fc] ring-1 ring-[#001a43]' : 'border-[#dfe7f5] bg-white hover:bg-[#f8fafd]',
-              ].join(' ')}
-            >
-              <span
-                className={[
-                  'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg',
-                  active ? 'bg-[#001a43] text-white' : 'bg-[#eef3fb] text-[#001a43]',
-                ].join(' ')}
-                aria-hidden="true"
-              >
-                {option.icon}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-bold text-[#001a43]">{option.title}</span>
-                <span className="block text-xs text-[#6d7280]">{option.note}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {mode === 'other' ? (
-        <div className="relative mt-4">
-          <label htmlFor="start-town" className={labelClass}>
-            Starting town
-          </label>
-          <input
-            id="start-town"
-            value={open ? query : (value?.name ?? query)}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setOpen(true);
-            }}
-            onFocus={() => setOpen(true)}
-            onBlur={() => setOpen(false)}
-            placeholder="Search a town, e.g. Kandy, Ella, Jaffna"
-            autoComplete="off"
-            className={inputClass}
-          />
-          {open ? (
-            <ul className="absolute inset-x-0 top-full z-20 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-[#dfe8f4] bg-white p-1.5 shadow-[0_20px_50px_rgba(0,26,67,0.14)]">
-              {matches.length ? (
-                matches.map((town) => (
-                  <li key={town.id}>
-                    <button
-                      type="button"
-                      // Before the input's blur closes the list.
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => pick(town)}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition hover:bg-[#f4f8ff]"
-                    >
-                      <span className="font-semibold text-[#001a43]">{town.name}</span>
-                      <span className="text-xs text-[#6d7280]">{town.district} District</span>
-                    </button>
-                  </li>
-                ))
-              ) : (
-                <li className="px-3 py-4 text-center text-sm text-[#6d7280]">No town matches “{query.trim()}”.</li>
-              )}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
-
-      {gpsError ? <p className="mt-3 text-xs font-semibold text-[#c4161c]">{gpsError}</p> : null}
-
-      {value ? (
-        <div className="mt-4 flex items-center gap-3 rounded-2xl border border-[#dfe8f4] bg-[#f8fafd] px-5 py-3.5">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#0b6b3a]" aria-hidden="true" />
-          <div>
-            <p className="text-sm font-black text-[#001a43]">Starting from {value.name}</p>
-            <p className="text-xs text-[#6d7280]">
-              {value.lat.toFixed(4)}° N, {value.lng.toFixed(4)}° E
-            </p>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-const areaOf = (place: Place) => [...new Set([place.city, place.district].filter(Boolean))].join(' · ') || 'Sri Lanka';
-
-function PlacePicker({ places, selected, onToggle }: { places: Place[]; selected: number[]; onToggle: (id: number) => void }) {
-  const [query, setQuery] = useState('');
-  const [shown, setShown] = useState(PAGE);
-
-  const routable = places.filter((place) => place.coordinates);
-  const needle = query.trim().toLowerCase();
-  // Nothing is listed until the traveler searches.
-  const results = routable.filter((place) => {
-    if (!needle) return false;
-    return [place.name, place.city, place.district, ...place.categories.map((item) => item.name)].join(' ').toLowerCase().includes(needle);
-  });
-  const chosen = selected.flatMap((id) => routable.filter((place) => Number(place.id) === id));
-  const full = selected.length >= MAX_TRIP_PLACES;
-
-  const addButton = (place: Place) => {
-    const isSelected = selected.includes(Number(place.id));
-    return (
-      <button
-        type="button"
-        onClick={() => onToggle(Number(place.id))}
-        disabled={!isSelected && full}
-        aria-pressed={isSelected}
-        className={[
-          'rounded-full px-3.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50',
-          isSelected ? 'bg-[#e8f5ee] text-[#0b6b3a]' : 'bg-[#001a43] text-white hover:bg-[#0b2a5c]',
-        ].join(' ')}
-      >
-        {isSelected ? '✓ Added' : '+ Add'}
-      </button>
-    );
-  };
-
-  return (
-    <div>
-      <div className="relative">
-        <svg
-          viewBox="0 0 24 24"
-          className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9aa3b5]"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          aria-hidden="true"
-        >
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-3.5-3.5" strokeLinecap="round" />
-        </svg>
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setShown(PAGE);
-          }}
-          placeholder="Search places by name, town or type, e.g. Sigiriya, beach, Kandy"
-          aria-label="Search places"
-          className={`${inputClass} pl-11`}
-        />
-      </div>
-
-      {needle ? (
-        <p className="mt-4 text-xs text-[#6d7280]">
-          {results.length} place{results.length === 1 ? '' : 's'} found for “{query.trim()}”
-        </p>
-      ) : (
-        <p className="mt-3 text-xs text-[#6d7280]">Type a place, town or type of trip to see matching places.</p>
-      )}
-
-      {!needle ? null : results.length === 0 ? (
-        <p className="mt-3 rounded-2xl bg-[#f3f6fc] px-4 py-8 text-center text-sm text-[#6d7280]">No places match your search.</p>
-      ) : (
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {results.slice(0, shown).map((place) => {
-            const isSelected = selected.includes(Number(place.id));
-            return (
-              <article
-                key={place.id}
-                className={[
-                  'overflow-hidden rounded-2xl border bg-white transition',
-                  isSelected ? 'border-[#0b6b3a] ring-1 ring-[#0b6b3a]' : 'border-[#dfe8f4] hover:shadow-[0_14px_34px_rgba(0,26,67,0.1)]',
-                ].join(' ')}
-              >
-                <Link href={`/locations/place/${place.id}`} className="block w-full text-left" aria-label={`View ${place.name}`}>
-                  <img src={place.image} alt="" className="h-32 w-full object-cover" />
-                </Link>
-                <div className="px-3.5 pb-3.5 pt-3">
-                  <p className="truncate text-sm font-black text-[#001a43]">{place.name}</p>
-                  <p className="truncate text-xs text-[#6d7280]">
-                    {areaOf(place)}
-                    {place.categories[0] ? ` · ${place.categories[0].name}` : ''}
-                  </p>
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <Link
-                      href={`/locations/place/${place.id}`}
-                      className="rounded-full border border-[#dfe7f5] px-3.5 py-1.5 text-xs font-semibold text-[#001a43] transition hover:bg-[#f4f8ff]"
-                    >
-                      View
-                    </Link>
-                    {addButton(place)}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-
-      {results.length > shown ? (
-        <div className="mt-4 text-center">
-          <button
-            type="button"
-            onClick={() => setShown((count) => count + PAGE)}
-            className="rounded-full border border-[#dfe7f5] bg-white px-5 py-2 text-xs font-semibold text-[#001a43] transition hover:bg-[#f4f8ff]"
-          >
-            Show more places ({results.length - shown})
-          </button>
-        </div>
-      ) : null}
-
-      <div className="mt-7 rounded-2xl border border-[#dfe8f4] bg-[#f8fafd] p-5">
-        <div className="flex items-baseline justify-between gap-3">
-          <h3 className="text-base font-black tracking-[-0.02em] text-[#001a43]">Your places ({chosen.length})</h3>
-          <p className="text-xs text-[#6d7280]">In the order you added them. The route sorts them for you.</p>
-        </div>
-
-        {chosen.length === 0 ? (
-          <p className="mt-3 rounded-xl border border-dashed border-[#c9d5ea] bg-white px-4 py-6 text-center text-sm text-[#6d7280]">
-            No places added yet. Search above and tap <span className="font-semibold text-[#001a43]">+ Add</span>.
-          </p>
-        ) : (
-          <ol className="mt-3 space-y-2.5">
-            {chosen.map((place, index) => (
-              <li key={place.id} className="flex items-center gap-3 rounded-xl border border-[#e6ecf5] bg-white p-2.5">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#001a43] text-xs font-black text-white">
-                  {index + 1}
-                </span>
-                <Link href={`/locations/place/${place.id}`} className="shrink-0" aria-label={`View ${place.name}`}>
-                  <img src={place.image} alt="" className="h-12 w-12 rounded-lg object-cover" />
-                </Link>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-[#001a43]">{place.name}</p>
-                  <p className="truncate text-xs text-[#6d7280]">{areaOf(place)}</p>
-                </div>
-                <Link
-                  href={`/locations/place/${place.id}`}
-                  className="rounded-full px-2.5 py-1 text-xs font-semibold text-[#0d4abe] hover:bg-[#eef3fb]"
-                >
-                  View
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => onToggle(Number(place.id))}
-                  aria-label={`Remove ${place.name}`}
-                  className="rounded-full px-2.5 py-1 text-xs font-semibold text-[#c4161c] hover:bg-[#fff1f1]"
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[]; initial: Initial }) {
   const router = useRouter();
   const known = new Set(places.map((place) => Number(place.id)));
@@ -442,8 +119,17 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
   const [timing, setTiming] = useState<'exact' | 'flexible'>(initial.timing ?? (initial.startDate ? 'exact' : 'flexible'));
   const [startDate, setStartDate] = useState(initial.startDate ?? '');
   const tripDate = timing === 'exact' ? startDate : '';
+  const [countMode, setCountMode] = useState<CountMode>(initial.countMode);
   const [start, setStart] = useState<StartPoint | null>(initial.start);
+  const [endMode, setEndMode] = useState<EndMode>(initial.endMode);
+  const [endPoint, setEndPoint] = useState<StartPoint | null>(initial.end);
+  const end = endMode === 'same' ? start : endMode === 'other' ? endPoint : null;
   const [selected, setSelected] = useState<number[]>(() => initial.locationIds.filter((id) => known.has(id)));
+  // Places left out for now to see the trip without them. They stay in the list and can come back.
+  const [skipped, setSkipped] = useState<number[]>(() => (initial.skipped ?? []).filter((id) => known.has(id)));
+  const active = selected.filter((id) => !skipped.includes(id));
+  const [method, setMethod] = useState<'category' | 'map'>('category');
+  const [routeTowns, setRouteTowns] = useState<string[]>([]);
   const [hotelChoices, setHotelChoices] = useState<HotelChoices>(initial.hotelChoices);
   const [plan, setPlan] = useState<TripPlan | null>(initial.plan ?? null);
   const [view, setView] = useState<'plan' | 'route'>(initial.plan ? 'route' : 'plan');
@@ -452,8 +138,21 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
 
   // Kept so the plan survives a visit to a place page and back.
   useEffect(() => {
-    writeWorkingTrip({ name, timing, days, startDate, start, locationIds: selected, hotelChoices, editId: initial.editId });
-  }, [name, timing, days, startDate, start, selected, hotelChoices, initial.editId]);
+    writeWorkingTrip({
+      name,
+      timing,
+      days,
+      startDate,
+      start,
+      endMode,
+      end: endPoint,
+      countMode,
+      locationIds: selected,
+      skipped,
+      hotelChoices,
+      editId: initial.editId,
+    });
+  }, [name, timing, days, startDate, start, endMode, endPoint, countMode, selected, skipped, hotelChoices, initial.editId]);
 
   const hasProgress = Boolean(name.trim() || start || selected.length);
   const startOver = () => {
@@ -462,8 +161,13 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
     setTiming('flexible');
     setDays(5);
     setStartDate('');
+    setCountMode('travel');
     setStart(null);
+    setEndMode('same');
+    setEndPoint(null);
     setSelected([]);
+    setSkipped([]);
+    setRouteTowns([]);
     setHotelChoices({});
     setPlan(null);
     setError('');
@@ -473,48 +177,101 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
     name.trim().length < 2 ? 'a trip name' : null,
     timing === 'exact' && !startDate ? 'a start date' : null,
     start ? null : 'a starting point',
-    selected.length ? null : 'at least one place',
+    endMode === 'other' && !endPoint ? 'an end point' : null,
+    active.length ? null : selected.length ? 'at least one place that is not skipped' : 'at least one place',
   ].filter(Boolean);
 
-  const toggle = (id: number) =>
+  const toggle = (id: number) => {
     setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+    setSkipped((current) => current.filter((item) => item !== id));
+  };
+  const addMany = (ids: number[]) =>
+    setSelected((current) =>
+      [...current, ...ids.filter((id) => !current.includes(id))].slice(0, Math.max(current.length, MAX_TRIP_PLACES)),
+    );
 
   const tripDays = timing === 'exact' ? days : undefined;
 
-  const input = (): TripInput => ({
+  const input = (locationIds = active): TripInput => ({
     name: name.trim(),
     days: tripDays,
     startDate: tripDate,
     start: start!,
-    locationIds: selected,
+    end,
+    countMode,
+    locationIds,
     hotelChoices,
   });
 
-  const optimize = async () => {
-    if (missing.length) return;
+  // The hotels the plan should sleep at: the ones the traveler chose, plus (when keepStays) the
+  // stays of the current plan, so skipping or removing a place never moves the hotel.
+  const stayIdsFor = (choices: HotelChoices, keepStays: boolean, except?: number) => {
+    const chosen = Object.values(choices);
+    const current =
+      keepStays && plan ? plan.clusters.filter((cluster) => cluster.index !== except).map((cluster) => cluster.stayHotelId) : [];
+    return [...new Set([...chosen, ...current].filter((id): id is string => !!id))];
+  };
+
+  const runOptimize = async (locationIds: number[], options: { choices?: HotelChoices; keepStays?: boolean; except?: number } = {}) => {
+    const choices = options.choices ?? hotelChoices;
     setBusy('optimize');
     setError('');
     try {
-      const next = await optimizeTrip({
-        start: start!,
-        locationIds: selected,
-        days: tripDays,
-      });
-      // Keep a stay only if the same cluster still offers it.
-      setHotelChoices((current) =>
+      const next = await optimizeTrip({ ...input(locationIds), stayIds: stayIdsFor(choices, options.keepStays ?? true, options.except) });
+      // A choice stays with whichever area now sleeps at that hotel.
+      const chosen = new Set(Object.values(choices));
+      setHotelChoices(
         Object.fromEntries(
-          Object.entries(current).filter(([index, hotelId]) => next.clusters[Number(index)]?.hotels.some((hotel) => hotel.id === hotelId)),
+          next.clusters
+            .filter((cluster) => cluster.stayHotelId && chosen.has(cluster.stayHotelId))
+            .map((cluster) => [cluster.index, cluster.stayHotelId!]),
         ),
       );
       setPlan(next);
-      setView('route');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return true;
     } catch (caught) {
       setError(getErrorMessage(caught));
+      return false;
     } finally {
       setBusy(null);
     }
   };
+
+  const optimize = async () => {
+    if (missing.length) return;
+    if (await runOptimize(active, { keepStays: false })) {
+      setView('route');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  // Editing the places from the route view re-plans straight away.
+  const changePlaces = async (next: number[]) => {
+    const nextSkipped = skipped.filter((id) => next.includes(id));
+    const planned = next.filter((id) => !nextSkipped.includes(id));
+    if (!planned.length) return;
+    const previous = { selected, skipped };
+    setSelected(next);
+    setSkipped(nextSkipped);
+    if (!(await runOptimize(planned))) {
+      setSelected(previous.selected);
+      setSkipped(previous.skipped);
+    }
+  };
+
+  // Skipping only changes what is planned: the place stays in the trip, shaded, ready to come back.
+  const changeSkipped = async (nextSkipped: number[]) => {
+    const planned = selected.filter((id) => !nextSkipped.includes(id));
+    if (!planned.length) return;
+    const previous = skipped;
+    setSkipped(nextSkipped);
+    if (!(await runOptimize(planned))) setSkipped(previous);
+  };
+
+  const skippedPlaces = skipped.flatMap((id) => {
+    const place = places.find((entry) => Number(entry.id) === id);
+    return place?.coordinates ? [{ id, name: place.name, image: place.image, lat: place.coordinates.lat, lng: place.coordinates.lng }] : [];
+  });
 
   const save = async () => {
     if (!getToken('tourist')) {
@@ -535,13 +292,13 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
     }
   };
 
-  const chooseHotel = (clusterIndex: number, hotelId: string | null) =>
-    setHotelChoices((current) => {
-      const next = { ...current };
-      if (hotelId) next[clusterIndex] = hotelId;
-      else delete next[clusterIndex];
-      return next;
-    });
+  // Choosing a hotel makes it the area's stay, so the plan is measured again from it.
+  const chooseHotel = (clusterIndex: number, hotelId: string | null) => {
+    const next = { ...hotelChoices };
+    if (hotelId) next[clusterIndex] = hotelId;
+    else delete next[clusterIndex];
+    void runOptimize(active, { choices: next, except: clusterIndex });
+  };
 
   const daysField = (
     <div>
@@ -603,7 +360,8 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
           <div>
             <h1 className="text-4xl font-black tracking-[-0.06em] text-[#001a43] md:text-5xl">{name.trim()}</h1>
             <p className="mt-3 max-w-xl text-base text-[#48566d]">
-              The shortest order through your places, grouped into clusters you can explore from one base.
+              The shortest order through your places, grouped into areas you explore from one stay, with every day timed around opening
+              hours. Remove a place or add one nearby and the plan updates.
             </p>
           </div>
           <div className="flex gap-3">
@@ -619,12 +377,38 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
         </div>
         {errorBox}
 
-        <div className="mt-8">
-          <RouteView plan={plan} startDate={tripDate} hotelChoices={hotelChoices} onChooseHotel={chooseHotel} />
+        <div
+          className={`relative mt-8 transition ${busy === 'optimize' ? 'pointer-events-none opacity-60' : ''}`}
+          aria-busy={busy === 'optimize'}
+        >
+          {busy === 'optimize' ? (
+            <p className="sticky top-24 z-20 mx-auto mb-4 w-fit rounded-full bg-[#001a43] px-5 py-2 text-sm font-bold text-white shadow-lg">
+              Updating your route…
+            </p>
+          ) : null}
+          <RouteView
+            plan={plan}
+            startDate={tripDate}
+            hotelChoices={hotelChoices}
+            onChooseHotel={chooseHotel}
+            onRemovePlace={(id) => changePlaces(selected.filter((item) => item !== id))}
+            onAddPlace={(id) => (selected.length < MAX_TRIP_PLACES ? changePlaces([...selected, id]) : undefined)}
+            skipped={skippedPlaces}
+            onSkipPlace={(id) => changeSkipped([...skipped, id])}
+            onRestorePlace={(id) => changeSkipped(skipped.filter((item) => item !== id))}
+            onRestoreAll={() => changeSkipped([])}
+            busy={busy !== null}
+          />
         </div>
 
         <div className="mt-6 flex flex-col items-center gap-3 border-t border-[#dfe8f4] pt-8">
           {saveButton}
+          {skipped.length ? (
+            <p className="text-xs font-semibold text-[#7a5b00]">
+              {skipped.length === 1 ? '1 skipped place is' : `${skipped.length} skipped places are`} not saved with this trip. Use Show
+              again to keep {skipped.length === 1 ? 'it' : 'them'}.
+            </p>
+          ) : null}
           <p className="text-xs text-[#6d7280]">
             {getToken('tourist')
               ? 'Saved to My Itinerary in your EVOLANKA account.'
@@ -652,7 +436,8 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
         ) : null}
       </div>
       <p className="mt-3 text-base text-[#48566d]">
-        Pick the places you want to see in any order. We build the shortest route, the clusters to stay in and the stays nearby.
+        Pick the places you want to see in any order. We build the shortest route by road, the areas to stay in, a timed plan for every day
+        and the stays nearby.
       </p>
 
       <div className="mt-8 space-y-6">
@@ -714,8 +499,17 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
                 {daysField}
                 <div>
                   <p className={labelClass}>End date</p>
-                  <p className="flex h-[46px] items-center rounded-xl border border-dashed border-[#dfe7f5] px-4 text-sm font-semibold text-[#001a43]">
-                    {startDate ? endDateOf(startDate, days) : <span className="font-normal text-[#9aa3b5]">Pick a start date</span>}
+                  <p className="flex min-h-[46px] items-center rounded-xl border border-dashed border-[#dfe7f5] px-4 text-sm font-semibold text-[#001a43]">
+                    {startDate ? (
+                      <span>
+                        {endDateOf(startDate, days)}
+                        {countMode === 'destination' ? (
+                          <span className="block text-xs font-normal text-[#6d7280]">plus any travel days</span>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <span className="font-normal text-[#9aa3b5]">Pick a start date</span>
+                    )}
                   </p>
                 </div>
               </div>
@@ -725,14 +519,112 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
               </p>
             )}
           </div>
+
+          <div className="mt-6">
+            <p className={labelClass}>How should we count your days?</p>
+            <div className="grid gap-3 md:grid-cols-2" role="radiogroup" aria-label="How should we count your days?">
+              {COUNT_OPTIONS.map((option) => {
+                const active = countMode === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setCountMode(option.id)}
+                    className={[
+                      'flex items-start gap-3 rounded-2xl border px-4 py-3.5 text-left transition',
+                      active ? 'border-[#001a43] bg-[#f3f6fc] ring-1 ring-[#001a43]' : 'border-[#dfe7f5] bg-white hover:bg-[#f8fafd]',
+                    ].join(' ')}
+                  >
+                    <span
+                      className={[
+                        'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2',
+                        active ? 'border-[#001a43]' : 'border-[#c9d5ea]',
+                      ].join(' ')}
+                      aria-hidden="true"
+                    >
+                      {active ? <span className="h-2.5 w-2.5 rounded-full bg-[#001a43]" /> : null}
+                    </span>
+                    <span>
+                      <span className="block text-sm font-bold text-[#001a43]">{option.title}</span>
+                      <span className="block text-xs text-[#6d7280]">{option.note}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </Step>
 
-        <Step n={2} title="Where does your journey start?" note="Your arrival airport, the town you are in, or your live location.">
+        <Step n={2} title="Where does your journey start and end?" note="Your arrival airport, the town you are in, or your live location.">
           <StartPicker towns={towns} value={start} onChange={setStart} />
+          <div className="mt-6 border-t border-[#eef2f8] pt-5">
+            <p className={labelClass}>Where does it end?</p>
+            <EndPicker
+              towns={towns}
+              start={start}
+              mode={endMode}
+              value={endPoint}
+              onChange={(mode, point) => {
+                setEndMode(mode);
+                setEndPoint(point);
+              }}
+            />
+          </div>
         </Step>
 
-        <Step n={3} title="Places you want to visit" note="Select as many as you like, in any order. The route is worked out for you.">
-          <PlacePicker places={places} selected={selected} onToggle={toggle} />
+        <Step n={3} title="Places you want to visit" note="Choose by category, or pick towns on the map and add the places along the road.">
+          <div className="inline-flex rounded-full border border-[#dfe7f5] bg-[#f3f6fc] p-1" role="tablist" aria-label="How to pick places">
+            {(
+              [
+                ['category', 'By category'],
+                ['map', 'Along a route on the map'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={method === value}
+                onClick={() => setMethod(value)}
+                className={[
+                  'rounded-full px-5 py-2 text-sm font-semibold transition',
+                  method === value ? 'bg-[#001a43] text-white shadow-sm' : 'text-[#4e5568] hover:text-[#001a43]',
+                ].join(' ')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-5">
+            {method === 'category' ? (
+              <CategoryPicker places={places} selected={selected} onToggle={toggle} />
+            ) : (
+              <TownRoutePicker
+                places={places}
+                selected={selected}
+                onToggle={toggle}
+                onAddMany={addMany}
+                towns={towns}
+                start={start}
+                end={end}
+                picked={routeTowns}
+                onPickedChange={setRouteTowns}
+              />
+            )}
+          </div>
+
+          <ChosenPlaces
+            places={places}
+            selected={selected}
+            onToggle={toggle}
+            skipped={skipped}
+            onToggleSkip={(id) =>
+              setSkipped((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))
+            }
+          />
         </Step>
       </div>
 
@@ -743,9 +635,10 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
           <div className="min-w-0 flex-1">
             <p className="text-sm text-[#6d7280]">
               <span className="font-bold text-[#001a43]">
-                {selected.length} place{selected.length === 1 ? '' : 's'}
-              </span>{' '}
-              · {tripDays ? `${tripDays} day${tripDays === 1 ? '' : 's'}` : 'flexible days'}
+                {active.length} place{active.length === 1 ? '' : 's'}
+              </span>
+              {skipped.length ? ` (${skipped.length} skipped)` : ''} ·{' '}
+              {tripDays ? `${tripDays} day${tripDays === 1 ? '' : 's'}` : 'flexible days'}
               {start ? ` · from ${start.name}` : ''}
               {missing.length ? ` · add ${missing.join(', ')}` : ''}
             </p>
@@ -766,10 +659,7 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
 
 export default function TripPlanner({ editId, resume }: { editId?: string; resume?: boolean }) {
   const { places, failed } = usePlaces();
-  const [setup, setSetup] = useState<{
-    towns: Town[];
-    initial: Initial;
-  } | null>(null);
+  const [setup, setSetup] = useState<{ towns: Town[]; initial: Initial } | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -779,19 +669,38 @@ export default function TripPlanner({ editId, resume }: { editId?: string; resum
       const towns = await fetchTowns();
       // Back from sign-in with an unsaved plan: show its route again, ready to save.
       if (draft) {
-        const plan = await optimizeTrip({
-          start: draft.start,
-          locationIds: draft.locationIds,
-          days: draft.days,
-        });
-        return { towns, initial: { ...draft, days: draft.days ?? plan.days, plan } };
+        const countMode = draft.countMode ?? 'travel';
+        const plan = await optimizeTrip({ ...draft, countMode });
+        return {
+          towns,
+          initial: {
+            ...draft,
+            startDate: draft.startDate ?? '',
+            days: draft.days ?? plan.days,
+            timing: draft.days ? 'exact' : 'flexible',
+            countMode,
+            endMode: endModeOf(draft.start, draft.end),
+            end: draft.end ?? null,
+            plan,
+          },
+        };
       }
       // Back from a place page: carry on with the plan in progress.
       const working = readWorkingTrip();
-      if (working && working.editId === (editId ? Number(editId) : undefined)) return { towns, initial: working };
+      if (working && working.editId === (editId ? Number(editId) : undefined))
+        return {
+          towns,
+          initial: {
+            ...working,
+            endMode: working.endMode ?? 'same',
+            end: working.end ?? null,
+            countMode: working.countMode ?? 'travel',
+          },
+        };
       if (!editId) return { towns, initial: blank };
       if (!getToken('tourist')) throw new Error('Sign in to edit this itinerary.');
       const saved = await fetchItinerary(editId);
+      const endMode = endModeOf(saved.start, saved.end);
       return {
         towns,
         initial: {
@@ -800,6 +709,9 @@ export default function TripPlanner({ editId, resume }: { editId?: string; resum
           days: saved.days,
           startDate: saved.startDate ?? '',
           start: saved.start,
+          endMode,
+          end: endMode === 'other' ? saved.end : null,
+          countMode: saved.countMode ?? 'travel',
           locationIds: saved.locationIds,
           hotelChoices: saved.hotelChoices,
         },

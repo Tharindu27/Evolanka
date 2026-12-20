@@ -51,7 +51,10 @@ export default function ItineraryList() {
       <div className={emptyBox}>
         <h2 className="text-xl font-black tracking-[-0.03em] text-[#001a43]">No itineraries yet</h2>
         <p className="mt-2 text-sm text-[#6d7280]">Plan a trip and save it to see it here.</p>
-        <Link href="/trip-plan" className="btn-primary mt-5 inline-flex rounded-full px-6 py-2.5 text-sm font-bold text-white hover:text-white">
+        <Link
+          href="/trip-plan"
+          className="btn-primary mt-5 inline-flex rounded-full px-6 py-2.5 text-sm font-bold text-white hover:text-white"
+        >
           Plan a trip
         </Link>
       </div>
@@ -90,7 +93,7 @@ export default function ItineraryList() {
                 </p>
                 <p className="mt-4 text-sm font-semibold text-[#001a43]">{plan.clusters.map((cluster) => cluster.name).join(' → ')}</p>
                 <p className="mt-1 text-xs text-[#6d7280]">
-                  {placeCount} place{placeCount === 1 ? '' : 's'} · {plan.clusters.length} cluster{plan.clusters.length === 1 ? '' : 's'} · ~
+                  {placeCount} place{placeCount === 1 ? '' : 's'} · {plan.clusters.length} area{plan.clusters.length === 1 ? '' : 's'} · ~
                   {Math.round(plan.totalKm)} km
                 </p>
                 <p className="mt-5 text-xs font-bold uppercase tracking-[0.1em] text-[#a28116]">View details →</p>

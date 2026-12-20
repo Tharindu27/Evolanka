@@ -10,7 +10,42 @@ export type Town = {
   lat: number;
   lng: number;
   kind: TownKind;
+  // One of the 30 towns on the trip planner's map, spread so every part of the island is covered.
+  onMap: boolean;
 };
+
+const MAP_TOWNS = new Set([
+  'colombo',
+  'negombo',
+  'bentota',
+  'galle',
+  'mirissa',
+  'tangalle',
+  'hambantota',
+  'tissamaharama',
+  'ratnapura',
+  'kitulgala',
+  'pinnawala',
+  'kandy',
+  'nuwara-eliya',
+  'hatton',
+  'ella',
+  'badulla',
+  'udawalawe',
+  'kurunegala',
+  'dambulla',
+  'sigiriya',
+  'polonnaruwa',
+  'anuradhapura',
+  'puttalam',
+  'kalpitiya',
+  'trincomalee',
+  'batticaloa',
+  'arugam-bay',
+  'vavuniya',
+  'mannar',
+  'jaffna',
+]);
 
 const town = (
   id: string,
@@ -26,6 +61,7 @@ const town = (
   lat,
   lng,
   kind,
+  onMap: MAP_TOWNS.has(id),
 });
 
 export const TOWNS: Town[] = [
