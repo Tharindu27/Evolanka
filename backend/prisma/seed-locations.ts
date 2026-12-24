@@ -14,6 +14,13 @@ import {
   ticketNoteFor,
   VISIT_MINUTES,
 } from './seed-data/locations';
+import { MORE_LOCATIONS, MORE_VISIT_MINUTES } from './seed-data/locations-more';
+
+const LOCATIONS = [...SEED_LOCATIONS, ...MORE_LOCATIONS];
+const MINUTES: Record<string, number> = {
+  ...VISIT_MINUTES,
+  ...MORE_VISIT_MINUTES,
+};
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
@@ -29,8 +36,8 @@ async function main() {
   const now = new Date();
   let added = 0;
 
-  for (const location of SEED_LOCATIONS) {
-    const visitMinutes = VISIT_MINUTES[location.name] ?? null;
+  for (const location of LOCATIONS) {
+    const visitMinutes = MINUTES[location.name] ?? null;
     const row = taken.get(location.name.toLowerCase());
     if (row) {
       if (row.visitMinutes == null && visitMinutes != null) {
@@ -56,9 +63,7 @@ async function main() {
     added += 1;
     console.log(`added ${location.name} · ${location.province}`);
   }
-  console.log(
-    `\nDone: ${added} added, ${SEED_LOCATIONS.length - added} skipped.`,
-  );
+  console.log(`\nDone: ${added} added, ${LOCATIONS.length - added} skipped.`);
 }
 
 main()

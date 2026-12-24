@@ -34,6 +34,7 @@ import { fetchWishlist } from '@/lib/wishlist-api';
 
 import { CategoryPicker, ChosenPlaces, TownRoutePicker } from './place-pickers';
 import { EndPicker, labelClass, inputClass, StartPicker } from './point-pickers';
+import { RegionSuggester } from './region-suggester';
 
 type Initial = {
   name: string;
@@ -124,7 +125,7 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
   // Places left out for now to see the trip without them. They stay in the list and can come back.
   const [skipped, setSkipped] = useState<number[]>(() => (initial.skipped ?? []).filter((id) => known.has(id)));
   const active = selected.filter((id) => !skipped.includes(id));
-  const [method, setMethod] = useState<'category' | 'map'>('category');
+  const [method, setMethod] = useState<'suggest' | 'category' | 'map'>(initial.locationIds.length ? 'category' : 'suggest');
   const [routeTowns, setRouteTowns] = useState<string[]>([]);
   const [hotelChoices, setHotelChoices] = useState<HotelChoices>(initial.hotelChoices);
   const [plan, setPlan] = useState<TripPlan | null>(initial.plan ?? null);
@@ -532,10 +533,19 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
           </div>
         </Step>
 
-        <Step n={3} title="Places you want to visit" note="Choose by category, or pick towns on the map and add the places along the road.">
-          <div className="inline-flex rounded-full border border-[#dfe7f5] bg-[#f3f6fc] p-1" role="tablist" aria-label="How to pick places">
+        <Step
+          n={3}
+          title="Places you want to visit"
+          note="Let us suggest places for the regions and days you pick, choose by category, or pick towns on the map."
+        >
+          <div
+            className="inline-flex flex-wrap rounded-full border border-[#dfe7f5] bg-[#f3f6fc] p-1"
+            role="tablist"
+            aria-label="How to pick places"
+          >
             {(
               [
+                ['suggest', 'Suggest for me'],
                 ['category', 'By category'],
                 ['map', 'Along a route on the map'],
               ] as const
@@ -557,7 +567,22 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
           </div>
 
           <div className="mt-5">
-            {method === 'category' ? (
+            {method === 'suggest' ? (
+              <RegionSuggester
+                places={places}
+                selected={selected}
+                onToggle={toggle}
+                onReplace={(ids) => {
+                  setSelected(ids);
+                  setSkipped([]);
+                }}
+                start={start}
+                end={end}
+                days={days}
+                startDate={tripDate}
+                flexible={timing === 'flexible'}
+              />
+            ) : method === 'category' ? (
               <CategoryPicker places={places} selected={selected} onToggle={toggle} />
             ) : (
               <TownRoutePicker

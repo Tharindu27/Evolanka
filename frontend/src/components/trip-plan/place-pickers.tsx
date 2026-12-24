@@ -54,7 +54,7 @@ export function AddButton({ place, selected, onToggle }: { place: Place } & Pick
   );
 }
 
-function PlaceTile({ place, meta, ...picker }: { place: Place; meta?: string } & PickerProps) {
+export function PlaceTile({ place, meta, ...picker }: { place: Place; meta?: string } & PickerProps) {
   const isSelected = picker.selected.includes(Number(place.id));
   return (
     <article
@@ -83,7 +83,7 @@ function PlaceTile({ place, meta, ...picker }: { place: Place; meta?: string } &
   );
 }
 
-// Method 1: pick one or more categories and choose from the places in them.
+// Method 1: pick one category at a time and choose from its places.
 export function CategoryPicker({ places, selected, onToggle }: PickerProps) {
   const [active, setActive] = useState<string[]>([]);
   const [query, setQuery] = useState('');
@@ -101,7 +101,8 @@ export function CategoryPicker({ places, selected, onToggle }: PickerProps) {
   );
 
   const toggleCategory = (id: string) => {
-    setActive((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+    // One at a time: picking another category switches to it, picking the same one again clears it.
+    setActive((current) => (current.includes(id) ? [] : [id]));
     setShown(PAGE);
   };
 
@@ -140,9 +141,7 @@ export function CategoryPicker({ places, selected, onToggle }: PickerProps) {
       </div>
 
       {active.length === 0 ? (
-        <p className="mt-4 rounded-2xl bg-[#f3f6fc] px-4 py-6 text-center text-sm text-[#6d7280]">
-          Choose one or more categories to see their places.
-        </p>
+        <p className="mt-4 rounded-2xl bg-[#f3f6fc] px-4 py-6 text-center text-sm text-[#6d7280]">Choose a category to see its places.</p>
       ) : (
         <>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
