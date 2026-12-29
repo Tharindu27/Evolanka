@@ -281,7 +281,8 @@ function PlannerForm({ places, towns, initial }: { places: Place[]; towns: Town[
       const saved = initial.editId ? await updateItinerary(initial.editId, input()) : await createItinerary(input());
       clearDraft();
       clearWorkingTrip();
-      router.push(`/customer/profile/itinerary/${saved.id}`);
+      // A new trip opens with a short feedback question; an edited one does not.
+      router.push(`/customer/profile/itinerary/${saved.id}${initial.editId ? '' : '?saved=1'}`);
     } catch (caught) {
       setError(getErrorMessage(caught));
       setBusy(null);

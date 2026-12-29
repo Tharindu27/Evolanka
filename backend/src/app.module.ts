@@ -11,6 +11,7 @@ import { PostsModule } from './posts/posts.module';
 import { RentalsModule } from './rentals/rentals.module';
 import { TripPlannerModule } from './trip-planner/trip-planner.module';
 import { WishlistModule } from './wishlist/wishlist.module';
+import { FeedbackModule } from './feedback/feedback.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { WishlistModule } from './wishlist/wishlist.module';
     RentalsModule,
     TripPlannerModule,
     WishlistModule,
+    FeedbackModule,
   ],
   controllers: [AppController],
   providers: [AppService],

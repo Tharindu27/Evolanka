@@ -35,6 +35,7 @@ model Tourist {
   rentalReviews  RentalReview[]
   itineraries    Itinerary[]
   wishlist       WishlistItem[]
+  siteFeedback   SiteFeedback[]
 
   // Set by admins: BANNED accounts cannot sign in, RESTRICTED ones can browse but not contribute.
   accountStatus       AccountStatus @default(ACTIVE)
@@ -695,12 +696,12 @@ model ModerationNotice {
 
 // A tourist's saved trip: the inputs plus the route computed from them when it was saved.
 model Itinerary {
-  itineraryId  Int       @id @default(autoincrement())
+  itineraryId  Int            @id @default(autoincrement())
   touristId    Int
-  tourist      Tourist   @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  tourist      Tourist        @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
   name         String
   days         Int
-  startDate    DateTime? @db.Date
+  startDate    DateTime?      @db.Date
   startName    String
   startLat     Float
   startLng     Float
@@ -709,13 +710,14 @@ model Itinerary {
   endLat       Float?
   endLng       Float?
   // "travel": the day count includes travel days; "destination": transfers to and from the trip are not counted.
-  countMode    String    @default("travel")
+  countMode    String         @default("travel")
   locationIds  Int[]
   // Cluster index (as a string) -> chosen stay id
-  hotelChoices Json      @default("{}")
+  hotelChoices Json           @default("{}")
   plan         Json
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  feedback     SiteFeedback[]
 
   @@index([touristId])
 }
@@ -727,6 +729,27 @@ enum WishlistKind {
 }
 
 // Something a tourist saved for later; exactly one of the target ids is set, matching kind.
+// What travelers think of Evolanka itself: asked after they save a trip.
+model SiteFeedback {
+  feedbackId  Int      @id @default(autoincrement())
+  touristId   Int
+  // 0-10: how likely the traveler is to recommend Evolanka to a friend (Net Promoter Score).
+  score       Int
+  comment     String?
+  // The traveler agreed that the comment may be shown on the site with their first name.
+  allowPublic Boolean  @default(false)
+  // Where the question was asked, e.g. "trip-saved".
+  source      String
+  itineraryId Int?
+  createdAt   DateTime @default(now())
+
+  tourist   Tourist    @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  itinerary Itinerary? @relation(fields: [itineraryId], references: [itineraryId], onDelete: SetNull)
+
+  @@index([touristId, createdAt])
+  @@index([createdAt])
+}
+
 model WishlistItem {
   wishlistItemId Int          @id @default(autoincrement())
   touristId      Int

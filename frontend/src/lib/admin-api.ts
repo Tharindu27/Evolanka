@@ -244,3 +244,41 @@ export const decideAdminListing = async (category: ReviewableCategory, id: numbe
 // Documents need the admin token, so they are fetched as a blob and opened from a local object URL.
 export const fetchAdminListingDocument = async (category: ReviewableCategory, id: number, type: string) =>
   (await adminApi.get<Blob>(`/admin/listings/${category}/${id}/documents/${type}`, { responseType: 'blob' })).data;
+
+// ---- site feedback ("would you recommend Evolanka?") ----------------------------
+
+export type FeedbackGroup = 'all' | 'promoters' | 'passives' | 'detractors' | 'comments' | 'public';
+
+export type SiteFeedbackItem = {
+  id: number;
+  score: number;
+  comment: string | null;
+  allowPublic: boolean;
+  source: string;
+  createdAt: string;
+  tourist: { id: number; name: string; email: string; country: string | null };
+  itinerary: { id: number; name: string; days: number } | null;
+};
+
+export type SiteFeedbackSummary = {
+  total: number;
+  nps: number | null;
+  promoters: number;
+  passives: number;
+  detractors: number;
+  average: number | null;
+  withComment: number;
+  publicOk: number;
+  // Count of answers for each score 0..10.
+  scores: number[];
+};
+
+export const fetchSiteFeedback = async (group: FeedbackGroup, days: number | null) =>
+  (
+    await adminApi.get<{ summary: SiteFeedbackSummary; items: SiteFeedbackItem[]; limited: boolean }>('/admin/feedback', {
+      params: { group, ...(days ? { days } : {}) },
+    })
+  ).data;
+
+export const withdrawFeedbackFromSite = async (id: number) =>
+  (await adminApi.patch<{ id: number; allowPublic: boolean }>(`/admin/feedback/${id}/withdraw-public`)).data;
