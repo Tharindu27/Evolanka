@@ -275,6 +275,7 @@ model TourGuide {
   bookings     GuideBooking[]
   blockedDates GuideBlockedDate[]
   reviews      GuideReview[]
+  team         AgencyGuide[]
 
   @@index([providerId])
   @@index([status])
@@ -303,13 +304,42 @@ model GuideBooking {
   status      GuideBookingStatus @default(PENDING)
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
+  // For agency profiles: the team guide who leads this tour.
+  assignedGuideId Int?
 
-  tourGuide TourGuide    @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
-  tourist   Tourist      @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
-  review    GuideReview?
+  tourGuide     TourGuide    @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
+  tourist       Tourist      @relation(fields: [touristId], references: [touristId], onDelete: Cascade)
+  review        GuideReview?
+  assignedGuide AgencyGuide? @relation(fields: [assignedGuideId], references: [agencyGuideId], onDelete: SetNull)
 
   @@index([tourGuideId, status])
   @@index([touristId])
+  @@index([assignedGuideId])
+}
+
+enum AgencyGuideStatus {
+  ACTIVE
+  INACTIVE
+}
+
+// A guide on a tour guide agency's team. The agency is a TourGuide profile registered as "company-agency".
+model AgencyGuide {
+  agencyGuideId   Int               @id @default(autoincrement())
+  tourGuideId     Int
+  fullName        String
+  email           String?
+  phone           String
+  licenseNumber   String?
+  languages       String[]
+  yearsExperience Int               @default(0)
+  status          AgencyGuideStatus @default(ACTIVE)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  agency   TourGuide      @relation(fields: [tourGuideId], references: [tourGuideId], onDelete: Cascade)
+  bookings GuideBooking[]
+
+  @@index([tourGuideId, status])
 }
 
 model GuideBlockedDate {

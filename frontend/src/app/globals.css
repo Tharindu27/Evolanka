@@ -7529,7 +7529,8 @@ body {
    The page frame (top bar, sidebar, page header) comes from provider-portal-shell.tsx;
    these rules restyle the cards, panels and controls inside it. */
 .guide-provider-app,
-.rental-provider-app {
+.rental-provider-app,
+.agency-provider-app {
   --portal-navy: #001a43;
   --portal-blue: #003d9b;
   --portal-gold: #b08d1f;
@@ -7556,7 +7557,8 @@ body {
 
 /* The shell lays out the page; the old full-page flex/padding rules no longer apply. */
 .guide-provider-app.provider-portal,
-.rental-provider-app.provider-portal {
+.rental-provider-app.provider-portal,
+.agency-provider-app.provider-portal {
   display: flex;
   flex-direction: column;
   min-height: 100vh;

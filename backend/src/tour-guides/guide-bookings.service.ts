@@ -32,8 +32,19 @@ function worksOn(availability: string[], date: Date) {
 }
 
 type BookingWithPeople = Prisma.GuideBookingGetPayload<{
-  include: { tourist: true; review: true; tourGuide: { include: { documents: true } } };
+  include: { tourist: true; review: true; assignedGuide: true; tourGuide: { include: { documents: true } } };
 }>;
+
+// Agencies are tour guide profiles registered as a company; they take as many tours a day as they have active guides.
+export const AGENCY_TYPE = 'company-agency';
+export const isAgency = (guide: { guideTypes: string[] }) => guide.guideTypes.includes(AGENCY_TYPE);
+
+// How many of the given bookings cover each date.
+function countPerDay(bookings: { startDate: string; days: number }[]) {
+  const counts = new Map<string, number>();
+  for (const booking of bookings) for (const key of rangeKeys(booking.startDate, booking.days)) counts.set(key, (counts.get(key) ?? 0) + 1);
+  return counts;
+}
 
 @Injectable()
 export class GuideBookingsService {
@@ -64,11 +75,15 @@ export class GuideBookingsService {
     try {
       const booking = await this.prisma.$transaction(
         async (tx) => {
-          const clash = await tx.guideBooking.findFirst({
+          const overlapping = await tx.guideBooking.findMany({
             where: { tourGuideId: guide.tourGuideId, status: { in: ACTIVE_STATUSES }, startDate: { lte: lastDay }, endDate: { gte: keys[0] } },
+            select: { startDate: true, days: true },
           });
+          const capacity = await this.capacity(tx, guide);
+          const perDay = countPerDay(overlapping);
+          const full = keys.some((key) => (perDay.get(key) ?? 0) >= capacity);
           const blocked = await tx.guideBlockedDate.findFirst({ where: { tourGuideId: guide.tourGuideId, date: { in: keys } } });
-          if (clash || blocked) throw new ConflictException('The guide is not available on one or more of the selected dates');
+          if (full || blocked) throw new ConflictException('The guide is not available on one or more of the selected dates');
 
           return tx.guideBooking.create({
             data: {
@@ -82,7 +97,7 @@ export class GuideBookingsService {
               totalAmount: guide.pricePerDay === null ? null : guide.pricePerDay * dto.days,
               notes: dto.notes?.trim() || null,
             },
-            include: { tourist: true, review: true, tourGuide: { include: { documents: { where: { type: 'photo' } } } } },
+            include: { tourist: true, review: true, assignedGuide: true, tourGuide: { include: { documents: { where: { type: 'photo' } } } } },
           });
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -99,7 +114,7 @@ export class GuideBookingsService {
   async listForTourist(touristId: number) {
     const bookings = await this.prisma.guideBooking.findMany({
       where: { touristId },
-      include: { tourist: true, review: true, tourGuide: { include: { documents: { where: { type: 'photo' } } } } },
+      include: { tourist: true, review: true, assignedGuide: true, tourGuide: { include: { documents: { where: { type: 'photo' } } } } },
       orderBy: { startDate: 'desc' },
     });
     return bookings.map((booking) => this.touristView(booking));
@@ -126,8 +141,12 @@ export class GuideBookingsService {
 
   // Dates visitors cannot book: held by a pending or confirmed booking, or blocked by the guide.
   async unavailableDates(guideId: number) {
-    const guide = await this.prisma.tourGuide.findFirst({ where: { tourGuideId: guideId, status: TourGuideStatus.ACTIVE }, select: { tourGuideId: true } });
+    const guide = await this.prisma.tourGuide.findFirst({
+      where: { tourGuideId: guideId, status: TourGuideStatus.ACTIVE },
+      select: { tourGuideId: true, guideTypes: true },
+    });
     if (!guide) throw new NotFoundException('Tour guide not found');
+    const capacity = await this.capacity(this.prisma, guide);
 
     const todayKey = dateKey(new Date());
     const [bookings, blocked] = await Promise.all([
@@ -138,7 +157,7 @@ export class GuideBookingsService {
       this.prisma.guideBlockedDate.findMany({ where: { tourGuideId: guideId, date: { gte: todayKey } }, select: { date: true } }),
     ]);
     const dates = new Set<string>(blocked.map((row) => row.date));
-    for (const booking of bookings) rangeKeys(booking.startDate, booking.days).forEach((key) => dates.add(key));
+    for (const [key, count] of countPerDay(bookings)) if (count >= capacity) dates.add(key);
     return { dates: [...dates].sort() };
   }
 
@@ -162,10 +181,10 @@ export class GuideBookingsService {
 
   async activity(providerId: number, tourGuideId: number) {
     const guide = await this.guideOf(providerId, tourGuideId);
-    const [bookings, blocked, reviews] = await Promise.all([
+    const [bookings, blocked, reviews, team] = await Promise.all([
       this.prisma.guideBooking.findMany({
         where: { tourGuideId: guide.tourGuideId },
-        include: { tourist: true, review: true, tourGuide: { include: { documents: true } } },
+        include: { tourist: true, review: true, assignedGuide: true, tourGuide: { include: { documents: true } } },
         orderBy: { startDate: 'asc' },
       }),
       this.prisma.guideBlockedDate.findMany({ where: { tourGuideId: guide.tourGuideId }, orderBy: { date: 'asc' } }),
@@ -174,6 +193,7 @@ export class GuideBookingsService {
         include: { tourist: true, booking: { select: { reference: true, startDate: true, days: true } } },
         orderBy: { createdAt: 'desc' },
       }),
+      isAgency(guide) ? this.prisma.agencyGuide.findMany({ where: { tourGuideId: guide.tourGuideId }, orderBy: { fullName: 'asc' } }) : [],
     ]);
 
     const average = reviews.length ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length : 0;
@@ -193,6 +213,18 @@ export class GuideBookingsService {
       })),
       rating: { average: Math.round(average * 10) / 10, count: reviews.length },
       earnings: this.earnings(bookings),
+      isAgency: isAgency(guide),
+      team: team.map((member) => ({
+        id: member.agencyGuideId,
+        fullName: member.fullName,
+        phone: member.phone,
+        email: member.email,
+        licenseNumber: member.licenseNumber,
+        languages: member.languages,
+        yearsExperience: member.yearsExperience,
+        status: member.status,
+        createdAt: member.createdAt,
+      })),
     };
   }
 
@@ -254,6 +286,42 @@ export class GuideBookingsService {
     if (!review) throw new NotFoundException('Review not found');
     await this.prisma.guideReview.update({ where: { reviewId }, data: { reply: reply.trim(), repliedAt: new Date() } });
     return this.activity(providerId, tourGuideId);
+  }
+
+  // An agency picks which of its team guides leads a booking; null clears the choice.
+  async assign(providerId: number, tourGuideId: number, bookingId: number, agencyGuideId: number | null) {
+    const agency = await this.guideOf(providerId, tourGuideId);
+    if (!isAgency(agency)) throw new BadRequestException('Only agency profiles can assign guides');
+    const booking = await this.prisma.guideBooking.findFirst({ where: { bookingId, tourGuideId: agency.tourGuideId } });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (!ACTIVE_STATUSES.includes(booking.status)) throw new BadRequestException('Only new or confirmed bookings can be assigned');
+
+    if (agencyGuideId !== null) {
+      const member = await this.prisma.agencyGuide.findFirst({ where: { agencyGuideId, tourGuideId: agency.tourGuideId } });
+      if (!member) throw new NotFoundException('Team guide not found');
+      if (member.status !== 'ACTIVE') throw new BadRequestException(`${member.fullName} is inactive`);
+      const busy = await this.prisma.guideBooking.findFirst({
+        where: {
+          assignedGuideId: agencyGuideId,
+          bookingId: { not: bookingId },
+          status: { in: ACTIVE_STATUSES },
+          startDate: { lte: booking.endDate },
+          endDate: { gte: booking.startDate },
+        },
+        select: { reference: true },
+      });
+      if (busy) throw new ConflictException(`${member.fullName} already leads booking ${busy.reference} on these dates`);
+    }
+
+    await this.prisma.guideBooking.update({ where: { bookingId }, data: { assignedGuideId: agencyGuideId } });
+    return this.activity(providerId, tourGuideId);
+  }
+
+  // Tours a profile can run on one day: an agency's active team size (at least one), otherwise one.
+  private async capacity(db: Pick<Prisma.TransactionClient, 'agencyGuide'>, guide: { tourGuideId: number; guideTypes: string[] }) {
+    if (!isAgency(guide)) return 1;
+    const active = await db.agencyGuide.count({ where: { tourGuideId: guide.tourGuideId, status: 'ACTIVE' } });
+    return Math.max(active, 1);
   }
 
   // Average rating and review count per guide, for public profiles.
@@ -338,6 +406,14 @@ export class GuideBookingsService {
         phone: shared ? guide.mobile : null,
         email: shared ? guide.email : null,
       },
+      // With an agency, the team guide who leads the tour; their phone is shared once the booking is accepted.
+      assignedGuide: booking.assignedGuide
+        ? {
+            name: booking.assignedGuide.fullName,
+            languages: booking.assignedGuide.languages,
+            phone: shared ? booking.assignedGuide.phone : null,
+          }
+        : null,
       review: booking.review ? { rating: booking.review.rating, comment: booking.review.comment } : null,
     };
   }
@@ -363,6 +439,7 @@ export class GuideBookingsService {
         email: shared ? booking.tourist.email : null,
         phone: shared ? booking.tourist.mobileNumber : null,
       },
+      assignedGuide: booking.assignedGuide ? { id: booking.assignedGuide.agencyGuideId, name: booking.assignedGuide.fullName } : null,
       review: booking.review ? { rating: booking.review.rating, comment: booking.review.comment } : null,
     };
   }

@@ -19,6 +19,8 @@ export type MyTourGuide = {
   status: GuideStatus;
   rejectionReason: string | null;
   submittedAt: string;
+  // "individual-guide" or "company-agency".
+  guideTypes: string[];
   fullName: string;
   email: string;
   mobile: string;
@@ -211,6 +213,8 @@ export type TouristGuideBooking = {
     phone: string | null;
     email: string | null;
   };
+  // With an agency, the team guide who leads the tour; the phone is shared once the booking is accepted.
+  assignedGuide: { name: string; languages: string[]; phone: string | null } | null;
   review: { rating: number; comment: string } | null;
 };
 
@@ -227,8 +231,35 @@ export type GuideBooking = {
   createdAt: string;
   location: string;
   traveler: { name: string; country: string; email: string | null; phone: string | null };
+  assignedGuide: { id: number; name: string } | null;
   review: { rating: number; comment: string } | null;
 };
+
+export type AgencyGuideStatus = 'ACTIVE' | 'INACTIVE';
+
+export type AgencyGuide = {
+  id: number;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  licenseNumber: string | null;
+  languages: string[];
+  yearsExperience: number;
+  status: AgencyGuideStatus;
+  createdAt: string;
+};
+
+export type AgencyGuideInput = {
+  fullName: string;
+  phone: string;
+  email?: string;
+  licenseNumber?: string;
+  languages: string[];
+  yearsExperience: number;
+};
+
+export const AGENCY_GUIDE_TYPE = 'company-agency';
+export const isAgencyProfile = (guide: { guideTypes?: string[] }) => Boolean(guide.guideTypes?.includes(AGENCY_GUIDE_TYPE));
 
 export type GuideReviewItem = {
   id: number;
@@ -256,6 +287,9 @@ export type GuideActivity = {
     upcomingTotal: number;
     monthly: { month: string; total: number }[];
   };
+  isAgency: boolean;
+  // Empty for individual guides.
+  team: AgencyGuide[];
 };
 
 export type PublicGuideReview = {
@@ -297,6 +331,18 @@ export const setGuideBookingStatus = async (
   status: 'CONFIRMED' | 'DECLINED' | 'COMPLETED' | 'CANCELLED',
 ) =>
   (await api.patch<GuideActivity>(`/tour-guides/me/${tourGuideId}/bookings/${id}/status`, { status }, { headers: authHeaders() })).data;
+
+export const addAgencyGuide = async (tourGuideId: number, input: AgencyGuideInput) =>
+  (await api.post<GuideActivity>(`/tour-guides/me/${tourGuideId}/team`, input, { headers: authHeaders() })).data;
+
+export const updateAgencyGuide = async (tourGuideId: number, memberId: number, input: Partial<AgencyGuideInput> & { status?: AgencyGuideStatus }) =>
+  (await api.patch<GuideActivity>(`/tour-guides/me/${tourGuideId}/team/${memberId}`, input, { headers: authHeaders() })).data;
+
+export const removeAgencyGuide = async (tourGuideId: number, memberId: number) =>
+  (await api.delete<GuideActivity>(`/tour-guides/me/${tourGuideId}/team/${memberId}`, { headers: authHeaders() })).data;
+
+export const assignAgencyGuide = async (tourGuideId: number, bookingId: number, agencyGuideId: number | null) =>
+  (await api.patch<GuideActivity>(`/tour-guides/me/${tourGuideId}/bookings/${bookingId}/assign`, { agencyGuideId }, { headers: authHeaders() })).data;
 
 export const updateGuideBlockedDates = async (tourGuideId: number, input: { block?: string[]; unblock?: string[] }) =>
   (await api.put<GuideActivity>(`/tour-guides/me/${tourGuideId}/blocked-dates`, input, { headers: authHeaders() })).data;

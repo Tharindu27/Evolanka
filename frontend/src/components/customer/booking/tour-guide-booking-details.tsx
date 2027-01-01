@@ -84,6 +84,19 @@ export default function TourGuideBookingDetails({ booking, onChange }: Props) {
               <div className="sm:col-span-2">
                 <Field label="Meeting point">{notes.meetingPoint ?? 'To be agreed with your guide'}</Field>
               </div>
+              {booking.assignedGuide ? (
+                <div className="sm:col-span-2">
+                  <Field label="Your guide on the day">
+                    {booking.assignedGuide.name}
+                    {booking.assignedGuide.languages.length ? <span className="font-normal text-[#566277]"> · {booking.assignedGuide.languages.join(', ')}</span> : null}
+                    {booking.assignedGuide.phone ? (
+                      <a href={`tel:${booking.assignedGuide.phone.replace(/[^\d+]/g, '')}`} className="ml-2 text-sm text-[#0d4abe] hover:underline">
+                        {booking.assignedGuide.phone}
+                      </a>
+                    ) : null}
+                  </Field>
+                </div>
+              ) : null}
             </div>
           </Section>
 

@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
-import { updateMyTourGuide, type MyTourGuide, type MyTourGuideUpdate } from '@/lib/guides-api';
+import { isAgencyProfile, updateMyTourGuide, type MyTourGuide, type MyTourGuideUpdate } from '@/lib/guides-api';
 import { useMyTourGuide } from '@/lib/use-my-tour-guide';
 import GuideProviderDashboard from './guide-provider-dashboard';
 
@@ -58,6 +58,12 @@ function GuideSwitcher({ guide, guides }: { guide: MyTourGuide; guides: MyTourGu
 // tourGuideId picks which of the provider's tour guide profiles to manage; without it, the first one opens.
 export default function GuideDashboardLoader({ tourGuideId }: { tourGuideId?: number }) {
   const { state, setGuide } = useMyTourGuide(tourGuideId);
+  const router = useRouter();
+  // Agency profiles have their own dashboard.
+  const agencyId = state.status === 'ready' && isAgencyProfile(state.guide) ? state.guide.tourGuideId : null;
+  useEffect(() => {
+    if (agencyId !== null) router.replace(`/dashboard/agency?agency=${agencyId}`);
+  }, [agencyId, router]);
 
   if (state.status === 'loading') return <Message>Loading your guide dashboard…</Message>;
   if (state.status === 'signed-out') {
@@ -82,6 +88,7 @@ export default function GuideDashboardLoader({ tourGuideId }: { tourGuideId?: nu
     );
   }
   if (state.status === 'error') return <Message>{state.message}</Message>;
+  if (agencyId !== null) return <Message>Opening your agency dashboard…</Message>;
 
   const handleSave = async (update: MyTourGuideUpdate) => {
     const guide = await updateMyTourGuide(state.guide.tourGuideId, update);

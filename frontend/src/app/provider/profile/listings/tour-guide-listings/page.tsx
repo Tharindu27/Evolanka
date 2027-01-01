@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 
 import { ListingItemCard, ListingsShell } from '@/components/provider/listings/listings-shell';
 import { useMyTourGuide } from '@/lib/use-my-tour-guide';
+import { isAgencyProfile } from '@/lib/guides-api';
 
 const statusFooter = {
   ACTIVE: 'Manage guide profile',
@@ -63,11 +64,11 @@ export default function TourGuideListingsPage() {
       {guides.map((guide) => (
         <ListingItemCard
           key={guide.tourGuideId}
-          href={`/dashboard/guide?guide=${guide.tourGuideId}`}
+          href={isAgencyProfile(guide) ? `/dashboard/agency?agency=${guide.tourGuideId}` : `/dashboard/guide?guide=${guide.tourGuideId}`}
           image={guide.photoUrl}
           title={guide.fullName}
           badge={statusBadge[guide.status]}
-          meta={`${guide.location} · ${guide.languages.slice(0, 3).join(', ')}`}
+          meta={`${isAgencyProfile(guide) ? 'Agency · ' : ''}${guide.location} · ${guide.languages.slice(0, 3).join(', ')}`}
           rating={0}
           reviews={0}
           footer={statusFooter[guide.status]}
